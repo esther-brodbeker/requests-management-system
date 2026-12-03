@@ -1,24 +1,31 @@
+using System.Diagnostics;
 using Application.Requests;
 using Domain.Entities;
 using Domain.Enums;
 using Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Infrastructure.Requests;
 
 // Status updates with optimistic concurrency.
 // The RowVersion the client sent is checked twice: here, to give a clear 409,
 // and by SQL Server in the UPDATE itself, so two updates arriving together cannot both succeed.
-public class RequestCommandService(AppDbContext dbContext) : IRequestCommandService
+public class RequestCommandService(AppDbContext dbContext, ILogger<RequestCommandService> logger) : IRequestCommandService
 {
     public async Task<UpdateStatusResult> UpdateStatusAsync(
         int id, UpdateStatusRequest input, CancellationToken cancellationToken)
     {
         var request = await dbContext.Requests.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+        var oldStatus = request?.Status;
+        var newStatus = input.Status!.Value;
 
-        var failure = ApplyStatusChange(request, input.RowVersion!, input.Status!.Value, input.ChangedBy!.Trim(), DateTime.UtcNow);
+        var failure = ApplyStatusChange(request, input.RowVersion!, newStatus, input.ChangedBy!.Trim(), DateTime.UtcNow);
         if (failure is not null)
         {
+            // An expected answer to the client (404, 409, 400), not a server problem.
+            logger.LogInformation("Status update of request {RequestId} to {NewStatus} rejected: {Outcome}",
+                id, newStatus, failure.Outcome);
             return failure;
         }
 
@@ -32,9 +39,12 @@ public class RequestCommandService(AppDbContext dbContext) : IRequestCommandServ
         }
         catch (DbUpdateConcurrencyException)
         {
+            logger.LogWarning("Status update of request {RequestId} lost a concurrency race: another update was saved first", id);
             var current = await LoadCurrentAsync([id], cancellationToken);
             return current.TryGetValue(id, out var dto) ? UpdateStatusResult.Conflict(dto) : UpdateStatusResult.NotFound();
         }
+
+        logger.LogInformation("Request {RequestId} status changed from {OldStatus} to {NewStatus}", id, oldStatus, newStatus);
 
         // After the UPDATE, EF Core reads back the new RowVersion set by SQL Server.
         return UpdateStatusResult.Updated(RequestMappings.Map(request!));
@@ -44,6 +54,7 @@ public class RequestCommandService(AppDbContext dbContext) : IRequestCommandServ
     public async Task<BulkUpdateStatusResponse> BulkUpdateStatusAsync(
         BulkUpdateStatusRequest input, CancellationToken cancellationToken)
     {
+        var stopwatch = Stopwatch.StartNew();
         var items = input.Items!;
         var ids = items.Select(item => item.Id).ToList();
 
@@ -53,6 +64,7 @@ public class RequestCommandService(AppDbContext dbContext) : IRequestCommandServ
             .ToDictionaryAsync(r => r.Id, cancellationToken);
 
         // Same checks, in the same order, as the single update. All changes in one Bulk share one time.
+        var newStatus = input.Status!.Value;
         var changedBy = input.ChangedBy!.Trim();
         var changedAt = DateTime.UtcNow;
         var failures = new Dictionary<int, UpdateStatusResult>();
@@ -61,7 +73,7 @@ public class RequestCommandService(AppDbContext dbContext) : IRequestCommandServ
         foreach (var item in items)
         {
             var request = requests.GetValueOrDefault(item.Id);
-            var failure = ApplyStatusChange(request, item.RowVersion!, input.Status!.Value, changedBy, changedAt);
+            var failure = ApplyStatusChange(request, item.RowVersion!, newStatus, changedBy, changedAt);
             if (failure is null)
             {
                 changed.Add(request!);
@@ -77,6 +89,10 @@ public class RequestCommandService(AppDbContext dbContext) : IRequestCommandServ
         // The requests that lost the race get their current state, loaded in one query.
         if (lostRace.Count > 0)
         {
+            logger.LogWarning(
+                "Bulk status update: {LostRaceCount} requests lost a concurrency race and were removed from the save",
+                lostRace.Count);
+
             var current = await LoadCurrentAsync(lostRace, cancellationToken);
             foreach (var id in lostRace)
             {
@@ -91,7 +107,13 @@ public class RequestCommandService(AppDbContext dbContext) : IRequestCommandServ
                     : UpdateStatusResult.Updated(RequestMappings.Map(requests[item.Id]))))
             .ToList();
 
-        return BulkUpdateStatusResponse.Create(results);
+        // One summary line, not one line per request: the per-request details are in the response.
+        var response = BulkUpdateStatusResponse.Create(results);
+        logger.LogInformation(
+            "Bulk status update to {NewStatus}: {Total} requests, {Succeeded} updated, {Failed} failed in {ElapsedMs} ms",
+            newStatus, results.Count, response.Succeeded, response.Failed, stopwatch.ElapsedMilliseconds);
+
+        return response;
     }
 
     // Applies the change to a loaded request. Returns null when the request was changed,

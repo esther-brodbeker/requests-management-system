@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Infrastructure;
 using Infrastructure.Persistence.Seeding;
+using Microsoft.AspNetCore.HttpLogging;
 
 // "--seed" prepares the database (migrations + seed data) and exits without starting the web server.
 const string SeedArgument = "--seed";
@@ -30,6 +31,15 @@ builder.Services.AddControllers(options =>
     });
 builder.Services.AddOpenApi();
 
+// One log line per request: method, path, status code and duration.
+// Headers, the query string (it holds the search text) and bodies are not logged: they may contain personal data.
+builder.Services.AddHttpLogging(options =>
+{
+    options.LoggingFields = HttpLoggingFields.RequestMethod | HttpLoggingFields.RequestPath
+        | HttpLoggingFields.ResponseStatusCode | HttpLoggingFields.Duration;
+    options.CombineLogs = true;
+});
+
 var app = builder.Build();
 
 if (runSeed)
@@ -46,6 +56,9 @@ if (runSeed)
     await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(cancellation.Token);
     return;
 }
+
+// First in the pipeline, so it logs the final status code, including a 500 written by the exception handler.
+app.UseHttpLogging();
 
 // An unhandled exception returns a general 500 ProblemDetails in every environment: the exception
 // is logged on the server with the traceId and never sent to the client.

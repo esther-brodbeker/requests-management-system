@@ -26,7 +26,7 @@ builder.Services.AddControllers(options =>
         options.AllowInputFormatterExceptionMessages = false;
     });
 
-// Pipeline, before the other middleware
+// Pipeline
 app.UseExceptionHandler();   // unhandled exception -> 500 ProblemDetails, logged with the traceId
 app.UseStatusCodePages();    // 404 / 405 without a body -> ProblemDetails
 ```
