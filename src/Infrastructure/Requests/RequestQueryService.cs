@@ -26,6 +26,22 @@ public class RequestQueryService(AppDbContext dbContext) : IRequestQueryService
         return new PagedResult<RequestDto>(items, parameters.Page, parameters.PageSize, totalCount);
     }
 
+    // Two GROUP BY queries. Only the count rows (4 statuses, 3 priorities) are loaded into memory.
+    public async Task<RequestSummaryDto> GetSummaryAsync(CancellationToken cancellationToken)
+    {
+        var statusCounts = await dbContext.Requests
+            .GroupBy(r => r.Status)
+            .Select(group => new { Status = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(row => row.Status, row => row.Count, cancellationToken);
+
+        var priorityCounts = await dbContext.Requests
+            .GroupBy(r => r.Priority)
+            .Select(group => new { Priority = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(row => row.Priority, row => row.Count, cancellationToken);
+
+        return RequestSummaryDto.Create(statusCounts, priorityCounts);
+    }
+
     private static IQueryable<Request> ApplyFilters(IQueryable<Request> query, RequestQueryParameters parameters)
     {
         if (parameters.Status is { } status)

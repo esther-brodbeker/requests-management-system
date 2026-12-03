@@ -6,4 +6,6 @@ namespace Application.Requests;
 public interface IRequestQueryService
 {
     Task<PagedResult<RequestDto>> GetRequestsAsync(RequestQueryParameters parameters, CancellationToken cancellationToken);
+
+    Task<RequestSummaryDto> GetSummaryAsync(CancellationToken cancellationToken);
 }

@@ -18,4 +18,12 @@ public class RequestsController(IRequestQueryService requestQueryService) : Cont
     {
         return Ok(await requestQueryService.GetRequestsAsync(parameters, cancellationToken));
     }
+
+    // GET /requests/summary: request counts by status and by priority.
+    [HttpGet("summary")]
+    [ProducesResponseType<RequestSummaryDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestSummaryDto>> GetSummary(CancellationToken cancellationToken)
+    {
+        return Ok(await requestQueryService.GetSummaryAsync(cancellationToken));
+    }
 }
