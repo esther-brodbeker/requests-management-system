@@ -10,14 +10,14 @@
 | דרישה | איך היא מתקיימת במשימה |
 |---|---|
 | "החזרת DTOs ולא ישויות DB ישירות" | `RequestDto` ו-`PagedResult<T>`. ה-Entities אינם יוצאים מהשרת |
-| "הגבלת Page Size ו-Validation לפרמטרים" | `PageSize` בין 1 ל-100 (ברירת מחדל 20), `Page` מ-1 ומעלה, ובדיקה של כל שאר הפרמטרים |
+| "הגבלת Page Size ו-Validation לפרמטרים" | `PageSize` בין 1 ל-100 (ברירת מחדל 20), `Page` בין 1 ל-21,474,836, ובדיקה של כל שאר הפרמטרים |
 | "DTOs / Models / Mapping באופן ברור" (§10) | Mapping אחד במקום אחד, כ-Projection שמתורגם ל-SQL |
 | "Validation עקבי" (§10) | כל שגיאת קלט מחזירה 400 במבנה ProblemDetails אחיד, עם פירוט לכל שדה |
 
 ## פרמטרי השליפה
 | פרמטר | סוג | כלל |
 |---|---|---|
-| `page` | int | ≥ 1, ברירת מחדל 1 |
+| `page` | int | 1–21,474,836, ברירת מחדל 1 |
 | `pageSize` | int | 1–100, ברירת מחדל 20 |
 | `status` | enum | New, InProgress, Waiting, Completed |
 | `priority` | enum | Low, Medium, High |

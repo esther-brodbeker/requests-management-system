@@ -10,7 +10,11 @@ public sealed class RequestQueryParameters : IValidatableObject
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
 
-    [Range(1, int.MaxValue)]
+    // The query skips (Page - 1) * PageSize rows. This limit keeps that number within int range
+    // for every allowed PageSize, so a huge page number returns 400 instead of failing in SQL.
+    public const int MaxPage = int.MaxValue / MaxPageSize;
+
+    [Range(1, MaxPage)]
     public int Page { get; set; } = 1;
 
     [Range(1, MaxPageSize)]

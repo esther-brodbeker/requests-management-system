@@ -8,8 +8,6 @@ var runSeed = args.Contains(SeedArgument);
 
 var builder = WebApplication.CreateBuilder(args.Where(arg => arg != SeedArgument).ToArray());
 
-// Add services to the container.
-
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
 builder.Services.AddInfrastructure(connectionString);
@@ -17,7 +15,6 @@ builder.Services.AddInfrastructure(connectionString);
 // Enums are sent and received by name ("InProgress"), not by number.
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
@@ -37,7 +34,7 @@ if (runSeed)
     return;
 }
 
-// Configure the HTTP request pipeline.
+// The OpenAPI document is published in Development only.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

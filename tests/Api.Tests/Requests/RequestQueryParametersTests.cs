@@ -47,12 +47,28 @@ public class RequestQueryParametersTests
         Assert.Empty(Validate(new RequestQueryParameters { PageSize = pageSize }));
     }
 
-    [Fact]
-    public void Page_Zero_IsInvalid()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(RequestQueryParameters.MaxPage + 1)]
+    [InlineData(int.MaxValue)]
+    public void Page_OutOfRange_IsInvalid(int page)
     {
-        var results = Validate(new RequestQueryParameters { Page = 0 });
+        var results = Validate(new RequestQueryParameters { Page = page });
 
         Assert.True(HasErrorFor(results, nameof(RequestQueryParameters.Page)));
+    }
+
+    [Fact]
+    public void Page_AtMaximum_WithMaxPageSize_IsValid_AndSkipFitsInInt()
+    {
+        var parameters = new RequestQueryParameters
+        {
+            Page = RequestQueryParameters.MaxPage,
+            PageSize = RequestQueryParameters.MaxPageSize
+        };
+
+        Assert.Empty(Validate(parameters));
+        Assert.True((long)(parameters.Page - 1) * parameters.PageSize <= int.MaxValue);
     }
 
     [Fact]

@@ -11,7 +11,7 @@
 - Entities `Request` ו-`StatusHistory` לפי [database-design.md](../../database-design.md).
 - `RowVersion` כעמודת `rowversion` שמשמשת לבקרת Concurrency.
 - `AppDbContext` ב-Infrastructure, רשום ב-DI כ-Scoped (RULES.md §4).
-- ששת האינדקסים מהתכנון, כולל `CreatedAt DESC`.
+- המפתחות הראשיים וחמשת האינדקסים מהתכנון, כולל `CreatedAt DESC`.
 - שינוי הסכמה דרך Migration בלבד (RULES.md §6).
 - ללא סודות ב-connection string.
 
