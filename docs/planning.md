@@ -21,7 +21,7 @@
 | B2 ✅ | Pagination בצד השרת; סינון משולב לפי Status, Priority, OrganizationName, AssignedTo וטווח תאריכים; מיון לפי CreatedAt, Priority ו-Title, Asc/Desc | GET /requests | B1, A4 | 4 | §1 |
 | B3 ✅ | חיפוש טקסטואלי ב-Title וב-OrganizationName | חיפוש בצד השרת | B2 | 2 | §1 |
 | B4 ✅ | שני Aggregations: לפי Status ולפי Priority | GET /requests/summary | B2 | 2 | §1 |
-| B5 | CancellationToken בכל פעולות ה-I/O | תמיכה בכל ה-Endpoints | B2 | 0.5 | §1 |
+| B5 ✅ | CancellationToken בכל פעולות ה-I/O | תמיכה בכל ה-Endpoints | B2 | 0.5 | §1 |
 
 ## Epic C – עדכון, Concurrency ו-Audit
 | מזהה | משימה | תוצר | תלות | מאמץ | סעיף |
