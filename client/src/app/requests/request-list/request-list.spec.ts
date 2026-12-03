@@ -1,0 +1,227 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
+import { endOfLocalDay, startOfLocalDay } from '../request-labels';
+import { PagedResult, RequestDto, RequestQuery } from '../request.models';
+import { RequestsApiService } from '../requests-api.service';
+import { RequestList } from './request-list';
+
+// Stands in for the API: every call returns a Subject, so a test decides when and how each response arrives.
+class FakeRequestsApi {
+  readonly calls: { query: RequestQuery; response: Subject<PagedResult<RequestDto>> }[] = [];
+
+  getRequests(query: RequestQuery) {
+    const response = new Subject<PagedResult<RequestDto>>();
+    this.calls.push({ query, response });
+    return response;
+  }
+
+  get last() {
+    return this.calls[this.calls.length - 1];
+  }
+}
+
+function request(id: number, overrides: Partial<RequestDto> = {}): RequestDto {
+  return {
+    id,
+    title: `פנייה ${id}`,
+    organizationName: 'ארגון',
+    status: 'InProgress',
+    priority: 'High',
+    assignedTo: null,
+    createdAt: '2026-11-30T10:00:00Z',
+    updatedAt: '2026-11-30T12:00:00Z',
+    rowVersion: 'AAAAAAAAB9E=',
+    ...overrides,
+  };
+}
+
+function page(items: RequestDto[], pageNumber = 1, totalCount = 45, pageSize = 20): PagedResult<RequestDto> {
+  return { items, page: pageNumber, pageSize, totalCount, totalPages: Math.ceil(totalCount / pageSize) };
+}
+
+describe('RequestList', () => {
+  let fixture: ComponentFixture<RequestList>;
+  let api: FakeRequestsApi;
+
+  const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+  const element = <T extends Element>(selector: string) =>
+    (fixture.nativeElement as HTMLElement).querySelector<T>(selector);
+  const button = (label: string) =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => b.textContent?.trim().startsWith(label),
+    ) as HTMLButtonElement;
+
+  function respond(result: PagedResult<RequestDto>) {
+    api.last.response.next(result);
+    fixture.detectChanges();
+  }
+
+  function setField(name: string, value: string) {
+    const field = element<HTMLInputElement | HTMLSelectElement>(`[formControlName="${name}"]`)!;
+    field.value = value;
+    field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input'));
+  }
+
+  beforeEach(() => {
+    api = new FakeRequestsApi();
+    TestBed.configureTestingModule({
+      imports: [RequestList],
+      providers: [{ provide: RequestsApiService, useValue: api }],
+    });
+    fixture = TestBed.createComponent(RequestList);
+    fixture.detectChanges();
+  });
+
+  it('loads the first page with the default query and shows Loading until the response', () => {
+    expect(api.calls.length).toBe(1);
+    expect(api.last.query).toEqual({ page: 1, pageSize: 20, sortBy: 'CreatedAt', sortDirection: 'Desc' });
+    expect(text()).toContain('טוען פניות…');
+  });
+
+  it('shows the rows with Hebrew labels and the pager', () => {
+    respond(page([request(1), request(2, { status: 'Completed', priority: 'Low', assignedTo: 'דנה' })]));
+
+    expect(text()).not.toContain('טוען פניות…');
+    expect(fixture.nativeElement.querySelectorAll('tbody tr').length).toBe(2);
+    expect(text()).toContain('בטיפול');
+    expect(text()).toContain('הושלמה');
+    expect(text()).toContain('גבוהה');
+    expect(text()).toContain('דנה');
+    expect(text()).toContain('עמוד 1 מתוך 3 · 45 פניות');
+    expect(button('הקודם').disabled).toBe(true);
+    expect(button('הבא').disabled).toBe(false);
+  });
+
+  it('shows the Empty state with a button that clears the filters', () => {
+    respond(page([], 1, 0));
+
+    expect(text()).toContain('לא נמצאו פניות שמתאימות לסינון');
+    expect(element('table')).toBeNull();
+
+    button('נקה סינון').click();
+    expect(api.calls.length).toBe(2);
+  });
+
+  it('shows the Error state with the trace id, and Retry sends the same query again', () => {
+    api.last.response.error(
+      new HttpErrorResponse({ status: 500, error: { title: 'Server error', traceId: '00-abc-01' } }),
+    );
+    fixture.detectChanges();
+
+    expect(element('[role="alert"]')?.textContent).toContain('אירעה שגיאה בטעינת הפניות');
+    expect(text()).toContain('00-abc-01');
+
+    button('נסה שוב').click();
+    fixture.detectChanges();
+    expect(api.calls.length).toBe(2);
+    expect(api.calls[1].query).toEqual(api.calls[0].query);
+    expect(text()).toContain('טוען פניות…');
+  });
+
+  it('shows each field message of a 400 response once, and a connection message when the server is down', () => {
+    api.last.response.error(
+      new HttpErrorResponse({
+        status: 400,
+        error: {
+          errors: {
+            CreatedFrom: ['CreatedFrom must be earlier than or equal to CreatedTo.'],
+            CreatedTo: ['CreatedFrom must be earlier than or equal to CreatedTo.'],
+          },
+        },
+      }),
+    );
+    fixture.detectChanges();
+    expect(text()).toContain('הבקשה לא תקינה:');
+    expect(text()).toContain('CreatedFrom must be earlier than or equal to CreatedTo.');
+    expect(fixture.nativeElement.querySelectorAll('[role="alert"] li').length).toBe(1);
+
+    button('נסה שוב').click();
+    api.last.response.error(new HttpErrorResponse({ status: 0 }));
+    fixture.detectChanges();
+    expect(text()).toContain('אין חיבור לשרת');
+  });
+
+  it('sorts by a column, then reverses the direction, and returns to page 1', () => {
+    respond(page([request(1)], 2));
+
+    button('כותרת').click();
+    expect(api.last.query).toMatchObject({ sortBy: 'Title', sortDirection: 'Asc', page: 1 });
+    respond(page([request(1)]));
+    expect(element('th[aria-sort="ascending"]')?.textContent).toContain('כותרת');
+
+    button('כותרת').click();
+    expect(api.last.query).toMatchObject({ sortBy: 'Title', sortDirection: 'Desc', page: 1 });
+
+    button('עדיפות').click();
+    expect(api.last.query).toMatchObject({ sortBy: 'Priority', sortDirection: 'Desc' });
+  });
+
+  it('moves to the next and last page with the same filters and sort, and changes the page size', () => {
+    respond(page([request(1)]));
+
+    button('הבא').click();
+    expect(api.last.query).toEqual({ page: 2, pageSize: 20, sortBy: 'CreatedAt', sortDirection: 'Desc' });
+    respond(page([request(21)], 2));
+
+    button('אחרון').click();
+    expect(api.last.query.page).toBe(3);
+    respond(page([request(41)], 3));
+
+    const pageSize = element<HTMLSelectElement>('.page-size select')!;
+    pageSize.value = '50';
+    pageSize.dispatchEvent(new Event('change'));
+    expect(api.last.query).toMatchObject({ pageSize: 50, page: 1 });
+  });
+
+  it('applies the filters from page 1 and leaves out empty fields', () => {
+    respond(page([request(1)], 2));
+
+    setField('status', 'Waiting');
+    setField('organizationName', '  אור  ');
+    setField('assignedTo', '   ');
+    button('סנן').click();
+
+    expect(api.last.query).toEqual({
+      page: 1,
+      pageSize: 20,
+      sortBy: 'CreatedAt',
+      sortDirection: 'Desc',
+      status: 'Waiting',
+      priority: null,
+      organizationName: 'אור',
+      assignedTo: null,
+      createdFrom: null,
+      createdTo: null,
+    });
+  });
+
+  it('sends the date range from the start of the first local day to the end of the last', () => {
+    setField('createdFrom', '2026-11-01');
+    setField('createdTo', '2026-11-30');
+    button('סנן').click();
+
+    expect(api.last.query.createdFrom).toBe(startOfLocalDay('2026-11-01'));
+    expect(api.last.query.createdTo).toBe(endOfLocalDay('2026-11-30'));
+    expect(new Date(api.last.query.createdFrom!).getHours()).toBe(0);
+    expect(new Date(api.last.query.createdTo!).getHours()).toBe(23);
+    expect(new Date(api.last.query.createdTo!).getMilliseconds()).toBe(999);
+  });
+
+  it('cancels the previous request, so its late response is not shown', () => {
+    respond(page([request(1)]));
+    button('הבא').click();
+    const older = api.last;
+    button('אחרון').click();
+    const newer = api.last;
+
+    expect(older.response.observed).toBe(false);
+
+    newer.response.next(page([request(41, { title: 'העמוד האחרון' })], 3));
+    older.response.next(page([request(21, { title: 'תשובה ישנה' })], 2));
+    fixture.detectChanges();
+
+    expect(text()).toContain('העמוד האחרון');
+    expect(text()).not.toContain('תשובה ישנה');
+  });
+});

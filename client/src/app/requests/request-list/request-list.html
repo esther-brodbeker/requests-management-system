@@ -1,0 +1,139 @@
+<form class="filters" [formGroup]="filters" (ngSubmit)="applyFilters()">
+  <label>
+    סטטוס
+    <select formControlName="status">
+      <option value="">הכול</option>
+      @for (status of statuses; track status) {
+        <option [value]="status">{{ statusLabels[status] }}</option>
+      }
+    </select>
+  </label>
+
+  <label>
+    עדיפות
+    <select formControlName="priority">
+      <option value="">הכול</option>
+      @for (priority of priorities; track priority) {
+        <option [value]="priority">{{ priorityLabels[priority] }}</option>
+      }
+    </select>
+  </label>
+
+  <label>
+    ארגון
+    <input type="text" formControlName="organizationName" maxlength="200" />
+  </label>
+
+  <label>
+    מטפל
+    <input type="text" formControlName="assignedTo" maxlength="100" />
+  </label>
+
+  <label>
+    נוצרה מ-
+    <input type="date" formControlName="createdFrom" />
+  </label>
+
+  <label>
+    עד
+    <input type="date" formControlName="createdTo" />
+  </label>
+
+  <div class="filter-actions">
+    <button type="submit">סנן</button>
+    <button type="button" class="secondary" (click)="clearFilters()">נקה</button>
+  </div>
+</form>
+
+@let state = view();
+
+@if (state.loading) {
+  <p class="status" role="status">טוען פניות…</p>
+}
+
+@if (state.error; as error) {
+  <div class="error" role="alert">
+    <p><strong>{{ error.title }}</strong></p>
+    @if (error.details.length) {
+      <ul>
+        @for (detail of error.details; track $index) {
+          <li dir="auto">{{ detail }}</li>
+        }
+      </ul>
+    }
+    @if (error.traceId) {
+      <p class="trace">מזהה שגיאה: <span dir="ltr">{{ error.traceId }}</span></p>
+    }
+    <button type="button" (click)="retry()">נסה שוב</button>
+  </div>
+}
+
+@if (state.result; as result) {
+  @if (result.totalCount === 0) {
+    @if (!state.loading) {
+      <div class="empty">
+        <p>לא נמצאו פניות שמתאימות לסינון</p>
+        <button type="button" (click)="clearFilters()">נקה סינון</button>
+      </div>
+    }
+  } @else {
+    <table [class.dimmed]="state.loading" [attr.aria-busy]="state.loading">
+      <thead>
+        <tr>
+          <th scope="col">מזהה</th>
+          <th scope="col" [attr.aria-sort]="ariaSort('Title')">
+            <button type="button" class="sort" (click)="sortBy('Title')">
+              כותרת {{ ariaSort('Title') === 'ascending' ? '▲' : ariaSort('Title') === 'descending' ? '▼' : '' }}
+            </button>
+          </th>
+          <th scope="col">ארגון</th>
+          <th scope="col">סטטוס</th>
+          <th scope="col" [attr.aria-sort]="ariaSort('Priority')">
+            <button type="button" class="sort" (click)="sortBy('Priority')">
+              עדיפות {{ ariaSort('Priority') === 'ascending' ? '▲' : ariaSort('Priority') === 'descending' ? '▼' : '' }}
+            </button>
+          </th>
+          <th scope="col">מטפל</th>
+          <th scope="col" [attr.aria-sort]="ariaSort('CreatedAt')">
+            <button type="button" class="sort" (click)="sortBy('CreatedAt')">
+              נוצרה {{ ariaSort('CreatedAt') === 'ascending' ? '▲' : ariaSort('CreatedAt') === 'descending' ? '▼' : '' }}
+            </button>
+          </th>
+          <th scope="col">עודכנה</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (request of result.items; track request.id) {
+          <tr>
+            <td>{{ request.id }}</td>
+            <td>{{ request.title }}</td>
+            <td>{{ request.organizationName }}</td>
+            <td><span class="badge" [attr.data-status]="request.status">{{ statusLabels[request.status] }}</span></td>
+            <td>{{ priorityLabels[request.priority] }}</td>
+            <td>{{ request.assignedTo ?? '—' }}</td>
+            <td dir="ltr">{{ request.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+            <td dir="ltr">{{ request.updatedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <nav class="pager" aria-label="דפדוף">
+      <button type="button" [disabled]="result.page <= 1" (click)="goToPage(1)">ראשון</button>
+      <button type="button" [disabled]="result.page <= 1" (click)="goToPage(result.page - 1)">הקודם</button>
+      <span class="page-info">
+        עמוד {{ result.page | number }} מתוך {{ result.totalPages | number }} · {{ result.totalCount | number }} פניות
+      </span>
+      <button type="button" [disabled]="result.page >= result.totalPages" (click)="goToPage(result.page + 1)">הבא</button>
+      <button type="button" [disabled]="result.page >= result.totalPages" (click)="goToPage(result.totalPages)">אחרון</button>
+      <label class="page-size">
+        פניות בעמוד
+        <select [value]="query().pageSize" (change)="changePageSize($any($event.target).value)">
+          @for (size of pageSizes; track size) {
+            <option [value]="size" [selected]="size === query().pageSize">{{ size }}</option>
+          }
+        </select>
+      </label>
+    </nav>
+  }
+}
