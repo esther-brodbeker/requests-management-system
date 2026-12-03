@@ -1,5 +1,7 @@
+using Application.Requests;
 using Infrastructure.Persistence;
 using Infrastructure.Persistence.Seeding;
+using Infrastructure.Requests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,6 +14,7 @@ public static class DependencyInjection
         // AddDbContext registers AppDbContext as Scoped: one instance per HTTP request.
         services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<DatabaseSeeder>();
+        services.AddScoped<IRequestQueryService, RequestQueryService>();
         return services;
     }
 }

@@ -1,0 +1,99 @@
+using Application.Common;
+using Application.Requests;
+using Domain.Entities;
+using Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Infrastructure.Requests;
+
+// Builds the request list query as IQueryable, so filtering, sorting and paging all run in SQL.
+// Only the requested page, projected to DTOs, is loaded into memory.
+public class RequestQueryService(AppDbContext dbContext) : IRequestQueryService
+{
+    public async Task<PagedResult<RequestDto>> GetRequestsAsync(
+        RequestQueryParameters parameters, CancellationToken cancellationToken)
+    {
+        var query = ApplyFilters(dbContext.Requests.AsNoTracking(), parameters);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var items = await ApplySorting(query, parameters.SortBy, parameters.SortDirection)
+            .Skip((parameters.Page - 1) * parameters.PageSize)
+            .Take(parameters.PageSize)
+            .Select(RequestMappings.ToDto)
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<RequestDto>(items, parameters.Page, parameters.PageSize, totalCount);
+    }
+
+    private static IQueryable<Request> ApplyFilters(IQueryable<Request> query, RequestQueryParameters parameters)
+    {
+        if (parameters.Status is { } status)
+        {
+            query = query.Where(r => r.Status == status);
+        }
+
+        if (parameters.Priority is { } priority)
+        {
+            query = query.Where(r => r.Priority == priority);
+        }
+
+        // Exact match, so SQL Server can seek the OrganizationName and AssignedTo indexes.
+        // Partial text matching is handled by the search parameter.
+        if (!string.IsNullOrWhiteSpace(parameters.OrganizationName))
+        {
+            var organizationName = parameters.OrganizationName.Trim();
+            query = query.Where(r => r.OrganizationName == organizationName);
+        }
+
+        if (!string.IsNullOrWhiteSpace(parameters.AssignedTo))
+        {
+            var assignedTo = parameters.AssignedTo.Trim();
+            query = query.Where(r => r.AssignedTo == assignedTo);
+        }
+
+        // The date range is inclusive on both ends.
+        if (parameters.CreatedFrom is { } createdFrom)
+        {
+            var fromUtc = ToUtc(createdFrom);
+            query = query.Where(r => r.CreatedAt >= fromUtc);
+        }
+
+        if (parameters.CreatedTo is { } createdTo)
+        {
+            var toUtc = ToUtc(createdTo);
+            query = query.Where(r => r.CreatedAt <= toUtc);
+        }
+
+        return query;
+    }
+
+    // Id is always the secondary sort key, so rows with equal values keep a stable order across pages.
+    private static IQueryable<Request> ApplySorting(
+        IQueryable<Request> query, RequestSortField sortBy, SortDirection direction)
+    {
+        var ascending = direction == SortDirection.Asc;
+
+        return sortBy switch
+        {
+            RequestSortField.Priority => ascending
+                ? query.OrderBy(r => r.Priority).ThenBy(r => r.Id)
+                : query.OrderByDescending(r => r.Priority).ThenByDescending(r => r.Id),
+            RequestSortField.Title => ascending
+                ? query.OrderBy(r => r.Title).ThenBy(r => r.Id)
+                : query.OrderByDescending(r => r.Title).ThenByDescending(r => r.Id),
+            _ => ascending
+                ? query.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
+                : query.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
+        };
+    }
+
+    // Dates are stored in UTC. Model binding returns local time for values with "Z"
+    // and Unspecified for values without a time zone, which are treated as UTC.
+    private static DateTime ToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Local => value.ToUniversalTime(),
+        DateTimeKind.Unspecified => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+        _ => value
+    };
+}

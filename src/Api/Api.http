@@ -1,6 +1,17 @@
 @Api_HostAddress = http://localhost:5026
 
-GET {{Api_HostAddress}}/weatherforecast/
+### First page, default sort (newest first)
+GET {{Api_HostAddress}}/requests
 Accept: application/json
 
-###
+### Combined filters and sorting
+GET {{Api_HostAddress}}/requests?status=InProgress&priority=High&sortBy=Priority&sortDirection=Asc&page=1&pageSize=10
+Accept: application/json
+
+### Date range
+GET {{Api_HostAddress}}/requests?createdFrom=2026-01-01&createdTo=2026-01-31
+Accept: application/json
+
+### Invalid input: returns 400 with details per field
+GET {{Api_HostAddress}}/requests?pageSize=500&status=Unknown
+Accept: application/json
