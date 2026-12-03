@@ -52,6 +52,14 @@ public class RequestQueryService(AppDbContext dbContext) : IRequestQueryService
             query = query.Where(r => r.AssignedTo == assignedTo);
         }
 
+        // Free-text search in Title or OrganizationName. Contains becomes LIKE '%...%' with ESCAPE,
+        // so %, _ and [ in the input are matched as plain characters. The input is sent as a parameter.
+        if (!string.IsNullOrWhiteSpace(parameters.Search))
+        {
+            var search = parameters.Search.Trim();
+            query = query.Where(r => r.Title.Contains(search) || r.OrganizationName.Contains(search));
+        }
+
         // The date range is inclusive on both ends.
         if (parameters.CreatedFrom is { } createdFrom)
         {

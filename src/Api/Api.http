@@ -8,6 +8,14 @@ Accept: application/json
 GET {{Api_HostAddress}}/requests?status=InProgress&priority=High&sortBy=Priority&sortDirection=Asc&page=1&pageSize=10
 Accept: application/json
 
+### Text search in Title or OrganizationName
+GET {{Api_HostAddress}}/requests?search=תשלום
+Accept: application/json
+
+### Text search combined with filters and sorting
+GET {{Api_HostAddress}}/requests?search=תשלום&status=New&sortBy=Title&sortDirection=Asc
+Accept: application/json
+
 ### Date range
 GET {{Api_HostAddress}}/requests?createdFrom=2026-01-01&createdTo=2026-01-31
 Accept: application/json
