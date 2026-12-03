@@ -42,6 +42,24 @@ public class RequestQueryService(AppDbContext dbContext) : IRequestQueryService
         return RequestSummaryDto.Create(statusCounts, priorityCounts);
     }
 
+    // Two queries: the existence check tells 404 apart from a request with no changes yet.
+    // The history query is served by IX_StatusHistory_RequestId_ChangedAt, already in order.
+    public async Task<IReadOnlyList<StatusHistoryDto>?> GetHistoryAsync(int id, CancellationToken cancellationToken)
+    {
+        if (!await dbContext.Requests.AnyAsync(r => r.Id == id, cancellationToken))
+        {
+            return null;
+        }
+
+        return await dbContext.StatusHistory
+            .AsNoTracking()
+            .Where(h => h.RequestId == id)
+            .OrderBy(h => h.ChangedAt)
+            .ThenBy(h => h.Id)
+            .Select(StatusHistoryDto.FromEntity)
+            .ToListAsync(cancellationToken);
+    }
+
     private static IQueryable<Request> ApplyFilters(IQueryable<Request> query, RequestQueryParameters parameters)
     {
         if (parameters.Status is { } status)

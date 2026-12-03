@@ -30,7 +30,18 @@ public class RequestsController(
         return Ok(await requestQueryService.GetSummaryAsync(cancellationToken));
     }
 
-    // PATCH /requests/{id}/status with { "status": "Completed", "rowVersion": "<from the request>" }
+    // GET /requests/{id}/history: the status changes of a request, oldest first.
+    // An empty list means the request exists but was never changed.
+    [HttpGet("{id:int}/history")]
+    [ProducesResponseType<IReadOnlyList<StatusHistoryDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<StatusHistoryDto>>> GetHistory(int id, CancellationToken cancellationToken)
+    {
+        var history = await requestQueryService.GetHistoryAsync(id, cancellationToken);
+        return history is null ? RequestNotFound(id) : Ok(history);
+    }
+
+    // PATCH /requests/{id}/status with { "status": "Completed", "rowVersion": "<from the request>", "changedBy": "<user>" }
     [HttpPatch("{id:int}/status")]
     [ProducesResponseType<RequestDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -45,8 +56,7 @@ public class RequestsController(
         {
             UpdateStatusOutcome.Updated => Ok(result.Request),
 
-            UpdateStatusOutcome.NotFound => ProblemResult(StatusCodes.Status404NotFound,
-                "Request not found.", $"No request exists with id {id}."),
+            UpdateStatusOutcome.NotFound => RequestNotFound(id),
 
             UpdateStatusOutcome.Conflict => ProblemResult(StatusCodes.Status409Conflict,
                 "The request was changed by someone else.",
@@ -62,6 +72,9 @@ public class RequestsController(
             _ => throw new UnreachableException($"Unexpected outcome {result.Outcome}.")
         };
     }
+
+    private ObjectResult RequestNotFound(int id) =>
+        ProblemResult(StatusCodes.Status404NotFound, "Request not found.", $"No request exists with id {id}.");
 
     // ProblemDetails (RFC 9457) with extra fields the client can use, such as the current request.
     private ObjectResult ProblemResult(

@@ -8,6 +8,7 @@ public class UpdateStatusRequestTests
 {
     // Base64 of 8 bytes, the size of a SQL Server rowversion.
     private const string ValidRowVersion = "AAAAAAAAB9E=";
+    private const string ValidChangedBy = "דוד כהן";
 
     private static List<ValidationResult> Validate(UpdateStatusRequest request)
     {
@@ -22,7 +23,7 @@ public class UpdateStatusRequestTests
     [Fact]
     public void ValidRequest_HasNoErrors()
     {
-        var request = new UpdateStatusRequest { Status = RequestStatus.Completed, RowVersion = ValidRowVersion };
+        var request = new UpdateStatusRequest { Status = RequestStatus.Completed, RowVersion = ValidRowVersion, ChangedBy = ValidChangedBy };
 
         Assert.Empty(Validate(request));
         Assert.Equal(UpdateStatusRequest.RowVersionLength, UpdateStatusRequest.DecodeRowVersion(ValidRowVersion)!.Length);
@@ -33,7 +34,7 @@ public class UpdateStatusRequestTests
     [InlineData((RequestStatus)9)]
     public void MissingOrUndefinedStatus_IsInvalid(RequestStatus? status)
     {
-        var results = Validate(new UpdateStatusRequest { Status = status, RowVersion = ValidRowVersion });
+        var results = Validate(new UpdateStatusRequest { Status = status, RowVersion = ValidRowVersion, ChangedBy = ValidChangedBy });
 
         Assert.True(HasErrorFor(results, nameof(UpdateStatusRequest.Status)));
     }
@@ -46,8 +47,44 @@ public class UpdateStatusRequestTests
     [InlineData("AAAAAAAAAAAAAA==")]  // 10 bytes
     public void MissingOrMalformedRowVersion_IsInvalid(string? rowVersion)
     {
-        var results = Validate(new UpdateStatusRequest { Status = RequestStatus.Completed, RowVersion = rowVersion });
+        var results = Validate(new UpdateStatusRequest { Status = RequestStatus.Completed, RowVersion = rowVersion, ChangedBy = ValidChangedBy });
 
         Assert.True(HasErrorFor(results, nameof(UpdateStatusRequest.RowVersion)));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void MissingOrBlankChangedBy_IsInvalid(string? changedBy)
+    {
+        var results = Validate(new UpdateStatusRequest
+        {
+            Status = RequestStatus.Completed,
+            RowVersion = ValidRowVersion,
+            ChangedBy = changedBy
+        });
+
+        Assert.True(HasErrorFor(results, nameof(UpdateStatusRequest.ChangedBy)));
+    }
+
+    [Fact]
+    public void ChangedBy_LongerThanTheColumn_IsInvalid_AndAtTheLimit_IsValid()
+    {
+        var tooLong = new UpdateStatusRequest
+        {
+            Status = RequestStatus.Completed,
+            RowVersion = ValidRowVersion,
+            ChangedBy = new string('א', UpdateStatusRequest.MaxChangedByLength + 1)
+        };
+        var atLimit = new UpdateStatusRequest
+        {
+            Status = RequestStatus.Completed,
+            RowVersion = ValidRowVersion,
+            ChangedBy = new string('א', UpdateStatusRequest.MaxChangedByLength)
+        };
+
+        Assert.True(HasErrorFor(Validate(tooLong), nameof(UpdateStatusRequest.ChangedBy)));
+        Assert.Empty(Validate(atLimit));
     }
 }

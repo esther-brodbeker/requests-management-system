@@ -19,6 +19,15 @@ public sealed class UpdateStatusRequest : IValidatableObject
     [Required]
     public string? RowVersion { get; set; }
 
+    // Who makes the change, saved in the status history. The system has no authentication,
+    // so the client sends it. Required rejects empty and whitespace-only values.
+    [Required]
+    [StringLength(MaxChangedByLength)]
+    public string? ChangedBy { get; set; }
+
+    // Same length as the StatusHistory.ChangedBy column.
+    public const int MaxChangedByLength = 100;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (!string.IsNullOrEmpty(RowVersion) && DecodeRowVersion(RowVersion) is null)

@@ -27,15 +27,18 @@ public class RequestCommandService(AppDbContext dbContext) : IRequestCommandServ
             return UpdateStatusResult.Conflict(RequestMappings.Map(request));
         }
 
-        if (!request.TryChangeStatus(input.Status!.Value, DateTime.UtcNow))
+        // On success, the request also gets a StatusHistory record with the same time as UpdatedAt.
+        if (!request.TryChangeStatus(input.Status!.Value, input.ChangedBy!.Trim(), DateTime.UtcNow))
         {
             return UpdateStatusResult.InvalidTransition(request.Status);
         }
 
         try
         {
-            // EF Core adds "AND RowVersion = @original" to the UPDATE.
-            // If another update was saved after this request was loaded, no row matches and EF Core throws.
+            // One SaveChanges = one transaction: the UPDATE of the request and the INSERT of its history record
+            // are saved together or not at all. EF Core adds "AND RowVersion = @original" to the UPDATE.
+            // If another update was saved after this request was loaded, no row matches, EF Core throws,
+            // and the history record is rolled back too.
             await dbContext.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)

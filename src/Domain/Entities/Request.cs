@@ -21,14 +21,23 @@ public class Request
 
     public ICollection<StatusHistory> StatusHistory { get; set; } = new List<StatusHistory>();
 
-    // Changes the status only if the transition is allowed (RequestStatusTransitions).
+    // Changes the status only if the transition is allowed (RequestStatusTransitions),
+    // and records the change in StatusHistory, so a status never changes without an audit record.
     // Returns false and leaves the request unchanged otherwise.
-    public bool TryChangeStatus(RequestStatus newStatus, DateTime changedAtUtc)
+    public bool TryChangeStatus(RequestStatus newStatus, string changedBy, DateTime changedAtUtc)
     {
         if (!RequestStatusTransitions.IsAllowed(Status, newStatus))
         {
             return false;
         }
+
+        StatusHistory.Add(new StatusHistory
+        {
+            PreviousStatus = Status,
+            NewStatus = newStatus,
+            ChangedAt = changedAtUtc,
+            ChangedBy = changedBy
+        });
 
         Status = newStatus;
         UpdatedAt = changedAtUtc;
