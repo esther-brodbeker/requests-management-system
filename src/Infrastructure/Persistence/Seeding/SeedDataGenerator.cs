@@ -138,6 +138,7 @@ public static class SeedDataGenerator
     }
 
     // The natural flow of a request: New -> InProgress -> (Waiting -> InProgress) -> Completed.
+    // Every step is an allowed transition (RequestStatusTransitions); a unit test checks it.
     private static List<RequestStatus> BuildStatusPath(RequestStatus finalStatus, Random random)
     {
         var path = new List<RequestStatus> { RequestStatus.New };

@@ -88,3 +88,17 @@
 - **בדיקה ידנית ב-Code Review:** קל לפספס, במיוחד בקוד שנכתב בעזרת כלי AI.
 
 פירוט: [B5](tasks/B5-cancellation-token/B5-cancellation-token.implementation-plan.md).
+
+## 8. מודל מעברי הסטטוס
+**החלטה:** המעברים המותרים מוגדרים בטבלה אחת ב-Domain: New → InProgress, InProgress → Waiting או Completed, Waiting → InProgress. Completed הוא מצב סופי, ומעבר לאותו סטטוס נדחה.
+
+**נימוקים:**
+- זהו חוק עסקי, ולכן הוא שייך ל-Domain ואינו תלוי ב-HTTP או בבסיס הנתונים.
+- הגדרה אחת משמשת את עדכון הסטטוס (C2), את עדכון ה-Bulk (C4) ואת הממשק, בלי שכפול.
+- מעבר לאותו סטטוס אינו משנה דבר, ולכן אינו צריך ליצור רשומת היסטוריה.
+
+**חלופות שנשקלו:**
+- **State Machine או ספרייה ייעודית:** מורכבות שאינה נדרשת לארבעה סטטוסים.
+- **פתיחה מחדש של פנייה שהסתיימה (Completed → InProgress):** אינה נדרשת כרגע, ואם תידרש היא הוספת שורה אחת לטבלה.
+
+פירוט: [C1](tasks/C1-status-transitions/C1-status-transitions.implementation-plan.md).
