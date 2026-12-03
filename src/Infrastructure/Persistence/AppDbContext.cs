@@ -1,4 +1,5 @@
 using Domain.Entities;
+using Infrastructure.Persistence.Converters;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Persistence;
@@ -7,6 +8,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 {
     public DbSet<Request> Requests => Set<Request>();
     public DbSet<StatusHistory> StatusHistory => Set<StatusHistory>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // Applies to every DateTime property in the model.
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

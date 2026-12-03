@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Infrastructure;
 using Infrastructure.Persistence.Seeding;
 
@@ -13,7 +14,9 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
 builder.Services.AddInfrastructure(connectionString);
 
-builder.Services.AddControllers();
+// Enums are sent and received by name ("InProgress"), not by number.
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
