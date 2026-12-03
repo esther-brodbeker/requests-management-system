@@ -12,13 +12,13 @@
 | A1 ✅ | הקמת Solution ומאגר Git, מבנה שכבות | פרויקטים ו-README ראשוני | – | 1.5 | §10 |
 | A2 ✅ | תכנון מודל נתונים: Requests, StatusHistory ואינדקסים ראשוניים | סכמה מתועדת | A1 | 2 | §1, §3 |
 | A3 ✅ | Entities, DbContext ו-Migrations, כולל RowVersion | Migration ראשון | A2 | 2 | §2 |
-| A4 ✅ | Seeding של 100,000 רשומות, ניתן להרצה חוזרת | פקודה או סקריפט idempotent | A3 | 2.5 | המשימה |
+| A4 ✅ | Seeding של 100,000 רשומות, ניתן להרצה חוזרת | פקודה או סקריפט idempotent | A3 | 2.5 | מבנה פנייה ונתוני בדיקה |
 
 ## Epic B – שליפת נתונים
 | מזהה | משימה | תוצר | תלות | מאמץ | סעיף |
 |---|---|---|---|---|---|
 | B1 | DTOs, Mapping, Validation לפרמטרי שליפה והגבלת Page Size | Query model עם ולידציה | A3 | 2 | §1 |
-| B2 | Pagination, סינון משולב ומיון לפי 3 שדות | GET /requests | B1, A4 | 4 | §1 |
+| B2 | Pagination בצד השרת; סינון משולב לפי Status, Priority, OrganizationName, AssignedTo וטווח תאריכים; מיון לפי CreatedAt, Priority ו-Title, Asc/Desc | GET /requests | B1, A4 | 4 | §1 |
 | B3 | חיפוש טקסטואלי ב-Title וב-OrganizationName | חיפוש בצד השרת | B2 | 2 | §1 |
 | B4 | שני Aggregations: לפי Status ולפי Priority | GET /requests/summary | B2 | 2 | §1 |
 | B5 | CancellationToken בכל פעולות ה-I/O | תמיכה בכל ה-Endpoints | B2 | 0.5 | §1 |
@@ -27,7 +27,7 @@
 | מזהה | משימה | תוצר | תלות | מאמץ | סעיף |
 |---|---|---|---|---|---|
 | C1 | הגדרת מעברי סטטוס מותרים ו-Validation | מודל מעברים | A3 | 1.5 | §2 |
-| C2 | עדכון סטטוס עם Optimistic Concurrency (404, 400, 409) | PATCH /requests/{id}/status | C1 | 4 | §2 |
+| C2 | עדכון סטטוס עם Optimistic Concurrency (404, 400, 409), עדכון עקבי של UpdatedAt ו-RowVersion ומניעת Lost Update | PATCH /requests/{id}/status | C1 | 4 | §2 |
 | C3 | רישום Audit באותה טרנזקציה ו-Endpoint להיסטוריה | GET /requests/{id}/history | C2 | 3 | §3 |
 | C4 | עדכון Bulk עד 100 פניות, Partial Success עם תוצאה לכל פנייה | POST /requests/bulk-status | C2, C3 | 4 | §4 |
 
@@ -36,7 +36,7 @@
 |---|---|---|---|---|---|
 | D1 | טיפול גלובלי בשגיאות עם ProblemDetails | Middleware | A1 | 1.5 | §10 |
 | D2 | Logging בנקודות משמעותיות, ללא מידע רגיש | לוגים מובנים | D1 | 1 | §10 |
-| D3 | Cache ל-Aggregations עם Expiration ו-Invalidation בעדכון | Cache מתועד | B4, C2 | 2.5 | §7 |
+| D3 | Cache ל-Aggregations עם Expiration ו-Invalidation בעדכון, נימוק לבחירת המידע והתאמה לסביבה עם מספר מופעי שרת | Cache מתועד | B4, C2 | 2.5 | §7 |
 
 ## Epic E – Angular
 | מזהה | משימה | תוצר | תלות | מאמץ | סעיף |
@@ -59,9 +59,9 @@
 | מזהה | משימה | תוצר | תלות | מאמץ | סעיף |
 |---|---|---|---|---|---|
 | G1 | README: הרצה, גרסאות ומבנה | הוראות הפעלה | הכול | 2 | §11 |
-| G2 | תיעוד Concurrency, Bulk, Cache ו-Invalidation ואינדקסים | פרקים בתיעוד | C, D3, F3 | 2 | §11 |
+| G2 | תיעוד Concurrency, Bulk, Cache ו-Invalidation (כולל Scale-out), אינדקסים, ואופן מניעת טעינת כלל הנתונים לזיכרון | פרקים בתיעוד | C, D3, F3 | 2 | §1, §7, §11 |
 | G3 | החלטות וחלופות, מגבלה ידועה, שיפור אפשרי ושימוש ב-AI | פרק החלטות | הכול | 1.5 | §11 |
-| G4 | בדיקת הרצה נקייה בסביבה חדשה | אימות הוראות ההפעלה | G1 | 1.5 | §11 |
+| G4 | בדיקת הרצה נקייה בסביבה חדשה ווידוא נגישות המאגר לבודקים | אימות הוראות ההפעלה וההגשה | G1 | 1.5 | §11, הגשה |
 
 ## סדר ביצוע
 A → B → C → D → F1/F2 → E → F3/F4 → G
@@ -72,14 +72,16 @@ A → B → C → D → F1/F2 → E → F3/F4 → G
 ## מיפוי דרישות למשימות
 | סעיף במבדק | משימות |
 |---|---|
-| §1 שליפת נתונים | B1–B5 |
+| מבנה פנייה ו-100,000 רשומות | A2–A4 |
+| §1 שליפת נתונים | B1–B5, G2 |
 | §2 עדכון ותחרותיות | C1, C2 |
 | §3 היסטוריית שינויים | C3 |
 | §4 Bulk | C4 |
 | §5 Angular | E1–E5 |
 | §6 ביצועים | F3, F4 |
-| §7 Cache | D3 |
+| §7 Cache | D3, G2 |
 | §8 בדיקות | F1, F2 |
 | §9 תכנון עבודה | מסמך זה |
 | §10 איכות קוד | D1, D2 |
 | §11 תיעוד | G1–G4 |
+| אופן ההגשה | G4 |
