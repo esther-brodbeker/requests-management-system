@@ -5,6 +5,11 @@ namespace Domain.Entities;
 
 public class Request
 {
+    // Column lengths, used by the database schema and by input validation.
+    public const int TitleMaxLength = 200;
+    public const int OrganizationNameMaxLength = 200;
+    public const int AssignedToMaxLength = 100;
+
     public int Id { get; set; }
     public string Title { get; set; } = string.Empty;
     public string OrganizationName { get; set; } = string.Empty;

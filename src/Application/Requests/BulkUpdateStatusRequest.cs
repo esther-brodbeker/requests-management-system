@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Domain.Entities;
 using Domain.Enums;
 
 namespace Application.Requests;
@@ -19,7 +20,7 @@ public sealed class BulkUpdateStatusRequest : IValidatableObject
 
     // Who makes the change, saved in the status history (same rules as UpdateStatusRequest).
     [Required]
-    [StringLength(UpdateStatusRequest.MaxChangedByLength)]
+    [StringLength(StatusHistory.ChangedByMaxLength)]
     public string? ChangedBy { get; set; }
 
     [Required]
@@ -58,8 +59,7 @@ public sealed class BulkUpdateStatusRequest : IValidatableObject
             if (string.IsNullOrEmpty(item.RowVersion) || UpdateStatusRequest.DecodeRowVersion(item.RowVersion) is null)
             {
                 yield return new ValidationResult(
-                    $"RowVersion must be the Base64 value of {UpdateStatusRequest.RowVersionLength} bytes received with the request.",
-                    [$"{prefix}.{nameof(item.RowVersion)}"]);
+                    UpdateStatusRequest.InvalidRowVersionMessage, [$"{prefix}.{nameof(item.RowVersion)}"]);
             }
         }
     }

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Application.Requests;
+using Domain.Entities;
 using Domain.Enums;
 
 namespace Api.Tests.Requests;
@@ -75,13 +76,13 @@ public class UpdateStatusRequestTests
         {
             Status = RequestStatus.Completed,
             RowVersion = ValidRowVersion,
-            ChangedBy = new string('א', UpdateStatusRequest.MaxChangedByLength + 1)
+            ChangedBy = new string('א', StatusHistory.ChangedByMaxLength + 1)
         };
         var atLimit = new UpdateStatusRequest
         {
             Status = RequestStatus.Completed,
             RowVersion = ValidRowVersion,
-            ChangedBy = new string('א', UpdateStatusRequest.MaxChangedByLength)
+            ChangedBy = new string('א', StatusHistory.ChangedByMaxLength)
         };
 
         Assert.True(HasErrorFor(Validate(tooLong), nameof(UpdateStatusRequest.ChangedBy)));

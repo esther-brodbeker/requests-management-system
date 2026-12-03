@@ -16,7 +16,7 @@ public class RequestCommandService(AppDbContext dbContext) : IRequestCommandServ
     {
         var request = await dbContext.Requests.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
 
-        var failure = TryChangeStatus(request, input.RowVersion!, input.Status!.Value, input.ChangedBy!.Trim(), DateTime.UtcNow);
+        var failure = ApplyStatusChange(request, input.RowVersion!, input.Status!.Value, input.ChangedBy!.Trim(), DateTime.UtcNow);
         if (failure is not null)
         {
             return failure;
@@ -61,7 +61,7 @@ public class RequestCommandService(AppDbContext dbContext) : IRequestCommandServ
         foreach (var item in items)
         {
             var request = requests.GetValueOrDefault(item.Id);
-            var failure = TryChangeStatus(request, item.RowVersion!, input.Status!.Value, changedBy, changedAt);
+            var failure = ApplyStatusChange(request, item.RowVersion!, input.Status!.Value, changedBy, changedAt);
             if (failure is null)
             {
                 changed.Add(request!);
@@ -94,10 +94,10 @@ public class RequestCommandService(AppDbContext dbContext) : IRequestCommandServ
         return BulkUpdateStatusResponse.Create(results);
     }
 
-    // Applies the change to a loaded request, or returns why it cannot be applied (null = changed).
-    // Order: not found, then outdated RowVersion, then the transition. A client with old data is asked
-    // to reload instead of being told that a transition from an old status is not allowed.
-    private static UpdateStatusResult? TryChangeStatus(
+    // Applies the change to a loaded request. Returns null when the request was changed,
+    // or the reason it cannot be changed. Order: not found, then outdated RowVersion, then the transition.
+    // A client with old data is asked to reload instead of being told that a transition from an old status is not allowed.
+    private static UpdateStatusResult? ApplyStatusChange(
         Request? request, string rowVersion, RequestStatus newStatus, string changedBy, DateTime changedAtUtc)
     {
         if (request is null)

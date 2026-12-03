@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Domain.Entities;
 using Domain.Enums;
 
 namespace Application.Requests;
@@ -27,17 +28,18 @@ public sealed class RequestQueryParameters : IValidatableObject
     [EnumDataType(typeof(RequestPriority))]
     public RequestPriority? Priority { get; set; }
 
-    [StringLength(200)]
+    [StringLength(Request.OrganizationNameMaxLength)]
     public string? OrganizationName { get; set; }
 
-    [StringLength(100)]
+    [StringLength(Request.AssignedToMaxLength)]
     public string? AssignedTo { get; set; }
 
     public DateTime? CreatedFrom { get; set; }
 
     public DateTime? CreatedTo { get; set; }
 
-    [StringLength(200)]
+    // Longer text cannot match any Title or OrganizationName.
+    [StringLength(Request.TitleMaxLength)]
     public string? Search { get; set; }
 
     [EnumDataType(typeof(RequestSortField))]

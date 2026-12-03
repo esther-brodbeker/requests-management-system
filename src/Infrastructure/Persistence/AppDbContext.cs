@@ -24,9 +24,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.ToTable("Requests");
             entity.HasKey(r => r.Id);
 
-            entity.Property(r => r.Title).HasMaxLength(200).IsRequired();
-            entity.Property(r => r.OrganizationName).HasMaxLength(200).IsRequired();
-            entity.Property(r => r.AssignedTo).HasMaxLength(100);
+            entity.Property(r => r.Title).HasMaxLength(Request.TitleMaxLength).IsRequired();
+            entity.Property(r => r.OrganizationName).HasMaxLength(Request.OrganizationNameMaxLength).IsRequired();
+            entity.Property(r => r.AssignedTo).HasMaxLength(Request.AssignedToMaxLength);
 
             // rowversion column: SQL Server updates it on every write,
             // and EF Core adds it to the WHERE clause of UPDATE statements.
@@ -51,7 +51,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.ToTable("StatusHistory");
             entity.HasKey(h => h.Id);
 
-            entity.Property(h => h.ChangedBy).HasMaxLength(100).IsRequired();
+            entity.Property(h => h.ChangedBy).HasMaxLength(Domain.Entities.StatusHistory.ChangedByMaxLength).IsRequired();
 
             // Restrict instead of the default cascade: deleting a request
             // must not silently delete its audit history.

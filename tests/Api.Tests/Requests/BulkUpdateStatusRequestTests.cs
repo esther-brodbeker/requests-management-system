@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Application.Requests;
+using Domain.Entities;
 using Domain.Enums;
 
 namespace Api.Tests.Requests;
@@ -107,7 +108,7 @@ public class BulkUpdateStatusRequestTests
     public void ChangedBy_LongerThanTheColumn_IsInvalid()
     {
         var request = ValidRequest(Items(1));
-        request.ChangedBy = new string('א', UpdateStatusRequest.MaxChangedByLength + 1);
+        request.ChangedBy = new string('א', StatusHistory.ChangedByMaxLength + 1);
 
         Assert.True(HasErrorFor(Validate(request), nameof(BulkUpdateStatusRequest.ChangedBy)));
     }
