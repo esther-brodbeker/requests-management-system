@@ -20,4 +20,5 @@
 | הנחיות עבודה לכלי (`CLAUDE.md`) | ניסוח הקובץ לפי הכללים שהוגדרו | קביעת הכללים, סקירה ואישור |
 | A1 – `.gitignore` | זיהוי קבצי בנייה במאגר והוספת `.gitignore` | הסרת הקבצים מהמעקב, בדיקת `git status` וקומיט |
 | A3 – Entities, DbContext ו-Migration | כתיבת Entities, `AppDbContext`, רישום ב-DI ויצירת ה-Migration | אישור החבילות והגרסאות, סקירת ה-SQL מול database-design.md, אישור ההחלטה על `Restrict` והרצת `database update` |
+| A4 – Seeding | כתיבת מחולל הנתונים, `DatabaseSeeder` עם `SqlBulkCopy`, טיפול ב-`--seed` ושאילתות בקרה | אישור התוכנית ופיזור הנתונים, הרצת ה-Seeding פעמיים, בדיקת דטרמיניזם (checksum) ושאילתות העקביות |
 | תיעוד משימות (`docs/tasks/`) | ניסוח spec, תוכנית מימוש ותוכנית בדיקות לכל משימה | קביעת המבנה, סקירה ואישור |

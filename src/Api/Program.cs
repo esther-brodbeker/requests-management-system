@@ -1,6 +1,11 @@
 using Infrastructure;
+using Infrastructure.Persistence.Seeding;
 
-var builder = WebApplication.CreateBuilder(args);
+// "--seed" prepares the database (migrations + seed data) and exits without starting the web server.
+const string SeedArgument = "--seed";
+var runSeed = args.Contains(SeedArgument);
+
+var builder = WebApplication.CreateBuilder(args.Where(arg => arg != SeedArgument).ToArray());
 
 // Add services to the container.
 
@@ -13,6 +18,21 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+if (runSeed)
+{
+    // Ctrl+C cancels the seeding cleanly: the transaction is rolled back and nothing is saved.
+    using var cancellation = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) =>
+    {
+        e.Cancel = true;
+        cancellation.Cancel();
+    };
+
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(cancellation.Token);
+    return;
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
