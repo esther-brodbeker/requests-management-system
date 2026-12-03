@@ -54,3 +54,17 @@ Accept: application/json
 ### Status history of a request that does not exist: 404
 GET {{Api_HostAddress}}/requests/999999999/history
 Accept: application/json
+
+### Bulk status update (up to 100 requests): copy each rowVersion from GET /requests.
+# 200 with a result per request: Updated, NotFound, Conflict or InvalidTransition.
+POST {{Api_HostAddress}}/requests/bulk-status
+Content-Type: application/json
+
+{
+  "status": "Completed",
+  "changedBy": "דוד כהן",
+  "items": [
+    { "id": 13, "rowVersion": "AAAAAAAAB90=" },
+    { "id": 999999999, "rowVersion": "AAAAAAAAB9E=" }
+  ]
+}

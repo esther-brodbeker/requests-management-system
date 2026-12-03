@@ -73,6 +73,17 @@ public class RequestsController(
         };
     }
 
+    // POST /requests/bulk-status with { "status": "Completed", "changedBy": "<user>", "items": [{ "id": 1, "rowVersion": "..." }] }
+    // 200 with a result per request (Partial Success). Invalid input returns 400 and nothing is updated.
+    [HttpPost("bulk-status")]
+    [ProducesResponseType<BulkUpdateStatusResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<BulkUpdateStatusResponse>> BulkUpdateStatus(
+        BulkUpdateStatusRequest input, CancellationToken cancellationToken)
+    {
+        return Ok(await requestCommandService.BulkUpdateStatusAsync(input, cancellationToken));
+    }
+
     private ObjectResult RequestNotFound(int id) =>
         ProblemResult(StatusCodes.Status404NotFound, "Request not found.", $"No request exists with id {id}.");
 

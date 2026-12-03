@@ -29,7 +29,7 @@
 | C1 ✅ | הגדרת מעברי סטטוס מותרים ו-Validation | מודל מעברים | A3 | 1.5 | §2 |
 | C2 ✅ | עדכון סטטוס עם Optimistic Concurrency (404, 400, 409), עדכון עקבי של UpdatedAt ו-RowVersion ומניעת Lost Update | PATCH /requests/{id}/status | C1 | 4 | §2 |
 | C3 ✅ | רישום Audit באותה טרנזקציה ו-Endpoint להיסטוריה | GET /requests/{id}/history | C2 | 3 | §3 |
-| C4 | עדכון Bulk עד 100 פניות, Partial Success עם תוצאה לכל פנייה | POST /requests/bulk-status | C2, C3 | 4 | §4 |
+| C4 ✅ | עדכון Bulk עד 100 פניות, Partial Success עם תוצאה לכל פנייה | POST /requests/bulk-status | C2, C3 | 4 | §4 |
 
 ## Epic D – איכות ותשתיות רוחב
 | מזהה | משימה | תוצר | תלות | מאמץ | סעיף |
