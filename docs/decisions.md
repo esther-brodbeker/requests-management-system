@@ -149,3 +149,20 @@
 - **`207 Multi-Status`:** קוד של WebDAV, פחות מוכר ללקוחות. התשובה היא `200` עם `succeeded`, `failed` ותוצאה לכל פנייה.
 
 פירוט: [C4](tasks/C4-bulk-status-update/C4-bulk-status-update.implementation-plan.md).
+
+## 12. טיפול גלובלי בשגיאות עם ה-Middleware המובנה
+**החלטה:** כל תשובת שגיאה היא `ProblemDetails` (RFC 9457). `UseExceptionHandler` מחזיר `500` כללי עם `traceId` לכל חריגה שלא טופלה, `UseStatusCodePages` מוסיף `ProblemDetails` לתשובות בלי גוף (`404`, `405`), ושגיאות JSON מחזירות הודעה כללית לפי השדה.
+
+**נימוקים:**
+- מבנה אחיד לכל השגיאות, כך שהלקוח (Angular) מטפל בהן במקום אחד.
+- אין חשיפה של פרטים פנימיים: לא הודעות חריגה, לא Stack Trace ולא שמות טיפוסים של .NET, בכל סביבה.
+- ה-`traceId` שבתשובה מופיע גם בלוג של השרת, ולכן אפשר למצוא את החריגה המלאה לפי מה שהלקוח קיבל.
+- ביטול בקשה על ידי הלקוח לא נרשם כשגיאה.
+- רכיבים מובנים של ASP.NET Core, בכמה שורות ובלי חבילות.
+
+**חלופות שנשקלו:**
+- **Middleware או `IExceptionHandler` משלנו:** קוד נוסף שמשכפל את מה שכבר קיים.
+- **Developer Exception Page ב-Development:** מציג Stack Trace ללקוח. הפרטים זמינים בלוג.
+- **מיפוי `DbUpdateConcurrencyException` ל-`409` ב-Middleware:** מאבד את הפנייה העדכנית שבתשובת ה-Conflict. ה-Conflict נשאר מטופל בשירות כמצב צפוי.
+
+פירוט: [D1](tasks/D1-global-error-handling/D1-global-error-handling.implementation-plan.md).
