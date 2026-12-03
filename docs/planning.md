@@ -11,7 +11,7 @@
 |---|---|---|---|---|---|
 | A1 ✅ | הקמת Solution ומאגר Git, מבנה שכבות | פרויקטים ו-README ראשוני | – | 1.5 | §10 |
 | A2 ✅ | תכנון מודל נתונים: Requests, StatusHistory ואינדקסים ראשוניים | סכמה מתועדת | A1 | 2 | §1, §3 |
-| A3 | Entities, DbContext ו-Migrations, כולל RowVersion | Migration ראשון | A2 | 2 | §2 |
+| A3 ✅ | Entities, DbContext ו-Migrations, כולל RowVersion | Migration ראשון | A2 | 2 | §2 |
 | A4 | Seeding של 100,000 רשומות, ניתן להרצה חוזרת | פקודה או סקריפט idempotent | A3 | 2.5 | המשימה |
 
 ## Epic B – שליפת נתונים

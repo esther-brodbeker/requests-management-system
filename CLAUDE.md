@@ -9,3 +9,4 @@
 - Run dotnet build and the tests after changes, and report the real result.
 - Do not edit files under docs/ unless the task asks for it.
 - Explain non-obvious decisions in plain language.
+- Each task has a folder docs/tasks/<ID>-<slug>/ with <ID>-<slug>.spec.md, .implementation-plan.md and .test-plan.md. Before coding a task, write its spec and implementation plan and wait for approval. After coding, record the real test results in the test plan.
