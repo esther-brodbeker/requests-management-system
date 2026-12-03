@@ -17,4 +17,9 @@ public static class RequestMappings
         request.CreatedAt,
         request.UpdatedAt,
         Convert.ToBase64String(request.RowVersion));
+
+    // The same mapping, compiled once, for an entity that is already loaded into memory.
+    private static readonly Func<Request, RequestDto> CompiledToDto = ToDto.Compile();
+
+    public static RequestDto Map(Request request) => CompiledToDto(request);
 }

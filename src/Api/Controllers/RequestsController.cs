@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Application.Common;
 using Application.Requests;
 using Microsoft.AspNetCore.Mvc;
@@ -6,7 +7,9 @@ namespace Api.Controllers;
 
 [ApiController]
 [Route("requests")]
-public class RequestsController(IRequestQueryService requestQueryService) : ControllerBase
+public class RequestsController(
+    IRequestQueryService requestQueryService,
+    IRequestCommandService requestCommandService) : ControllerBase
 {
     // GET /requests?status=InProgress&priority=High&sortBy=CreatedAt&sortDirection=Desc&page=1&pageSize=20
     // Invalid parameters return 400 ValidationProblemDetails automatically ([ApiController]).
@@ -25,5 +28,51 @@ public class RequestsController(IRequestQueryService requestQueryService) : Cont
     public async Task<ActionResult<RequestSummaryDto>> GetSummary(CancellationToken cancellationToken)
     {
         return Ok(await requestQueryService.GetSummaryAsync(cancellationToken));
+    }
+
+    // PATCH /requests/{id}/status with { "status": "Completed", "rowVersion": "<from the request>" }
+    [HttpPatch("{id:int}/status")]
+    [ProducesResponseType<RequestDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RequestDto>> UpdateStatus(
+        int id, UpdateStatusRequest input, CancellationToken cancellationToken)
+    {
+        var result = await requestCommandService.UpdateStatusAsync(id, input, cancellationToken);
+
+        return result.Outcome switch
+        {
+            UpdateStatusOutcome.Updated => Ok(result.Request),
+
+            UpdateStatusOutcome.NotFound => ProblemResult(StatusCodes.Status404NotFound,
+                "Request not found.", $"No request exists with id {id}."),
+
+            UpdateStatusOutcome.Conflict => ProblemResult(StatusCodes.Status409Conflict,
+                "The request was changed by someone else.",
+                "Review the current request and try again.",
+                ("currentRequest", result.Request)),
+
+            UpdateStatusOutcome.InvalidTransition => ProblemResult(StatusCodes.Status400BadRequest,
+                "Status change not allowed.",
+                $"A request in status {result.CurrentStatus} cannot move to {input.Status}.",
+                ("currentStatus", result.CurrentStatus),
+                ("allowedStatuses", result.AllowedStatuses)),
+
+            _ => throw new UnreachableException($"Unexpected outcome {result.Outcome}.")
+        };
+    }
+
+    // ProblemDetails (RFC 9457) with extra fields the client can use, such as the current request.
+    private ObjectResult ProblemResult(
+        int statusCode, string title, string detail, params (string Name, object? Value)[] extensions)
+    {
+        var problem = ProblemDetailsFactory.CreateProblemDetails(HttpContext, statusCode, title, detail: detail);
+        foreach (var (name, value) in extensions)
+        {
+            problem.Extensions[name] = value;
+        }
+
+        return new ObjectResult(problem) { StatusCode = statusCode, ContentTypes = { "application/problem+json" } };
     }
 }

@@ -27,3 +27,22 @@ Accept: application/json
 ### Invalid input: returns 400 with details per field
 GET {{Api_HostAddress}}/requests?pageSize=500&status=Unknown
 Accept: application/json
+
+### Update status: copy rowVersion from the request as returned by GET /requests.
+# 200 with the new rowVersion. Sending the same body again returns 409 (the rowVersion is now outdated).
+PATCH {{Api_HostAddress}}/requests/1/status
+Content-Type: application/json
+
+{ "status": "InProgress", "rowVersion": "AAAAAAAAB9E=" }
+
+### Update status of a request that does not exist: 404
+PATCH {{Api_HostAddress}}/requests/999999999/status
+Content-Type: application/json
+
+{ "status": "InProgress", "rowVersion": "AAAAAAAAB9E=" }
+
+### Update status with invalid input: 400 with details per field
+PATCH {{Api_HostAddress}}/requests/1/status
+Content-Type: application/json
+
+{ "status": "Unknown", "rowVersion": "not-base64" }
