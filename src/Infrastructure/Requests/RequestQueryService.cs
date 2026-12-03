@@ -8,7 +8,7 @@ namespace Infrastructure.Requests;
 
 // Builds the request list query as IQueryable, so filtering, sorting and paging all run in SQL.
 // Only the requested page, projected to DTOs, is loaded into memory.
-public class RequestQueryService(AppDbContext dbContext) : IRequestQueryService
+public class RequestQueryService(AppDbContext dbContext, RequestSummaryCache summaryCache) : IRequestQueryService
 {
     public async Task<PagedResult<RequestDto>> GetRequestsAsync(
         RequestQueryParameters parameters, CancellationToken cancellationToken)
@@ -26,8 +26,12 @@ public class RequestQueryService(AppDbContext dbContext) : IRequestQueryService
         return new PagedResult<RequestDto>(items, parameters.Page, parameters.PageSize, totalCount);
     }
 
+    // Served from the cache when possible. The summary is loaded again after a status change or after the expiration.
+    public Task<RequestSummaryDto> GetSummaryAsync(CancellationToken cancellationToken) =>
+        summaryCache.GetOrLoadAsync(LoadSummaryAsync, cancellationToken);
+
     // Two GROUP BY queries. Only the count rows (4 statuses, 3 priorities) are loaded into memory.
-    public async Task<RequestSummaryDto> GetSummaryAsync(CancellationToken cancellationToken)
+    private async Task<RequestSummaryDto> LoadSummaryAsync(CancellationToken cancellationToken)
     {
         var statusCounts = await dbContext.Requests
             .GroupBy(r => r.Status)

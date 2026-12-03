@@ -16,6 +16,10 @@ public static class DependencyInjection
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<IRequestQueryService, RequestQueryService>();
         services.AddScoped<IRequestCommandService, RequestCommandService>();
+
+        // Singletons: the cache and its invalidation are shared by all requests.
+        services.AddMemoryCache();
+        services.AddSingleton<RequestSummaryCache>();
         return services;
     }
 }

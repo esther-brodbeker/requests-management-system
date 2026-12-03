@@ -11,7 +11,8 @@ namespace Infrastructure.Requests;
 // Status updates with optimistic concurrency.
 // The RowVersion the client sent is checked twice: here, to give a clear 409,
 // and by SQL Server in the UPDATE itself, so two updates arriving together cannot both succeed.
-public class RequestCommandService(AppDbContext dbContext, ILogger<RequestCommandService> logger) : IRequestCommandService
+public class RequestCommandService(
+    AppDbContext dbContext, RequestSummaryCache summaryCache, ILogger<RequestCommandService> logger) : IRequestCommandService
 {
     public async Task<UpdateStatusResult> UpdateStatusAsync(
         int id, UpdateStatusRequest input, CancellationToken cancellationToken)
@@ -44,6 +45,7 @@ public class RequestCommandService(AppDbContext dbContext, ILogger<RequestComman
             return current.TryGetValue(id, out var dto) ? UpdateStatusResult.Conflict(dto) : UpdateStatusResult.NotFound();
         }
 
+        summaryCache.Invalidate();
         logger.LogInformation("Request {RequestId} status changed from {OldStatus} to {NewStatus}", id, oldStatus, newStatus);
 
         // After the UPDATE, EF Core reads back the new RowVersion set by SQL Server.
@@ -85,6 +87,12 @@ public class RequestCommandService(AppDbContext dbContext, ILogger<RequestComman
         }
 
         var lostRace = await SaveChangedAsync(changed, cancellationToken);
+
+        // "changed" now holds only the requests that were saved. One invalidation for the whole Bulk.
+        if (changed.Count > 0)
+        {
+            summaryCache.Invalidate();
+        }
 
         // The requests that lost the race get their current state, loaded in one query.
         if (lostRace.Count > 0)

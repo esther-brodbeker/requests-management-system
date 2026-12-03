@@ -36,7 +36,7 @@
 |---|---|---|---|---|---|
 | D1 ✅ | טיפול גלובלי בשגיאות עם ProblemDetails | Middleware | A1 | 1.5 | §10 |
 | D2 ✅ | Logging בנקודות משמעותיות, ללא מידע רגיש | לוגים מובנים | D1 | 1 | §10 |
-| D3 | Cache ל-Aggregations עם Expiration ו-Invalidation בעדכון, נימוק לבחירת המידע והתאמה לסביבה עם מספר מופעי שרת | Cache מתועד | B4, C2 | 2.5 | §7 |
+| D3 ✅ | Cache ל-Aggregations עם Expiration ו-Invalidation בעדכון, נימוק לבחירת המידע והתאמה לסביבה עם מספר מופעי שרת | Cache מתועד | B4, C2 | 2.5 | §7 |
 
 ## Epic E – Angular
 | מזהה | משימה | תוצר | תלות | מאמץ | סעיף |
