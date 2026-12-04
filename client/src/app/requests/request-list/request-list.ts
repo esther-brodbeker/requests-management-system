@@ -9,6 +9,7 @@ import {
   debounceTime,
   distinctUntilChanged,
   filter,
+  finalize,
   map,
   merge,
   of,
@@ -25,13 +26,15 @@ import {
   RequestDto,
   RequestQuery,
   RequestSortField,
+  RequestStatus,
   SortDirection,
 } from '../request.models';
 import { LoadError, toLoadError } from '../http-errors';
 import { RequestsApiService } from '../requests-api.service';
 import { RequestSummary } from '../request-summary/request-summary';
-import { StatusEditor, StatusUpdateResult } from '../status-editor/status-editor';
+import { StatusEditor } from '../status-editor/status-editor';
 import { StatusHistory } from '../status-history/status-history';
+import { StatusUpdateResult, toUpdateResult, toUpdatedResult } from '../status-update';
 
 // What the list shows. The last result stays while the next page loads, so the screen does not jump.
 interface ListView {
@@ -111,6 +114,8 @@ export class RequestList {
   protected readonly changedBy = signal('');
   protected readonly updateResult = signal<StatusUpdateResult | null>(null);
   protected readonly highlightedId = signal<number | null>(null);
+  // The requests whose update is being saved. Their row shows "שומר…" and cannot send again.
+  protected readonly savingIds = signal<ReadonlySet<number>>(new Set());
 
   // Increased when a status changes, so the summary loads the new counts.
   protected readonly summaryVersion = signal(0);
@@ -136,9 +141,26 @@ export class RequestList {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.highlightTimer));
   }
 
+  // Sent from the list and not from the row: the row may leave the screen before the server answers
+  // (another page, filter or search), but the list stays, so the result is always shown.
+  // Not cancelled by later actions: the update is a change the user made, and it must finish.
+  protected updateStatus(request: RequestDto, status: RequestStatus): void {
+    if (this.savingIds().has(request.id)) {
+      return; // a second click while the first update is saving
+    }
+    this.setSaving(request.id, true);
+    this.api
+      .updateStatus(request.id, { status, rowVersion: request.rowVersion, changedBy: this.changedBy().trim() })
+      .pipe(finalize(() => this.setSaving(request.id, false)))
+      .subscribe({
+        next: (updated) => this.statusUpdated(toUpdatedResult(updated)),
+        error: (error: unknown) => this.statusUpdated(toUpdateResult(request, status, error)),
+      });
+  }
+
   // The row shows the request as the server returned it, so the next update sends the current rowVersion.
   // After a 409 the row shows the other user's change, highlighted, and the user decides again.
-  protected statusUpdated(result: StatusUpdateResult): void {
+  private statusUpdated(result: StatusUpdateResult): void {
     this.updateResult.set(result);
     if (!result.request) {
       return;
@@ -157,6 +179,18 @@ export class RequestList {
 
   protected dismissResult(): void {
     this.updateResult.set(null);
+  }
+
+  private setSaving(id: number, saving: boolean): void {
+    this.savingIds.update((ids) => {
+      const next = new Set(ids);
+      if (saving) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
   }
 
   private highlight(id: number): void {

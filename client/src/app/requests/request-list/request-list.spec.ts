@@ -430,6 +430,47 @@ describe('RequestList', () => {
     });
   });
 
+  describe('status update from the list', () => {
+    function startUpdate() {
+      respond(page([request(1, { status: 'New' })]));
+      const name = element<HTMLInputElement>('#changed-by')!;
+      name.value = 'דנה';
+      name.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      element<HTMLButtonElement>('app-status-editor button')!.click();
+      fixture.detectChanges();
+    }
+
+    it('sends one request on a double click and shows the saving state until the answer', () => {
+      startUpdate();
+      element<HTMLButtonElement>('app-status-editor button')!.click();
+      fixture.detectChanges();
+
+      expect(api.updates.length).toBe(1);
+      expect(element('app-status-editor button')?.textContent?.trim()).toBe('שומר…');
+
+      api.updates[0].response.error(new HttpErrorResponse({ status: 500 }));
+      fixture.detectChanges();
+      expect(element('app-status-editor button')?.textContent?.trim()).toBe('עדכן');
+    });
+
+    it('shows the result and reloads the summary even when the row left the screen before the answer', () => {
+      const warn = vi.spyOn(console, 'warn');
+      startUpdate();
+      const summaryCalls = api.summaryCalls;
+
+      button('הבא').click();
+      respond(page([request(21)], 2));
+      api.updates[0].response.next(request(1, { status: 'InProgress', rowVersion: 'AAAAAAAAB9I=' }));
+      api.updates[0].response.complete();
+      fixture.detectChanges();
+
+      expect(element('[role="status"].update-result')?.textContent).toContain("פנייה 1 עודכנה ל'בטיפול'");
+      expect(api.summaryCalls).toBe(summaryCalls + 1);
+      expect(warn).not.toHaveBeenCalled();
+    });
+  });
+
   describe('summary and history', () => {
     const historyButton = (id: number) =>
       element<HTMLTableRowElement>('tbody')!

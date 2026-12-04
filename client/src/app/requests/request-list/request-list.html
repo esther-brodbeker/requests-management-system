@@ -171,7 +171,12 @@
             <td dir="ltr">{{ request.updatedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
             <td>
               <div class="actions">
-                <app-status-editor [request]="request" [changedBy]="changedBy()" (finished)="statusUpdated($event)" />
+                <app-status-editor
+                  [request]="request"
+                  [changedBy]="changedBy()"
+                  [saving]="savingIds().has(request.id)"
+                  (save)="updateStatus(request, $event)"
+                />
                 <button
                   type="button"
                   class="secondary history-toggle"

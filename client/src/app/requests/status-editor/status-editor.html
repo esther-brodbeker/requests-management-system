@@ -10,7 +10,7 @@
         <option [value]="status" [selected]="status === selected()">{{ statusLabels[status] }}</option>
       }
     </select>
-    <button type="button" [disabled]="!canSave()" (click)="save()">
+    <button type="button" [disabled]="!canSave()" (click)="submit()">
       {{ saving() ? 'שומר…' : 'עדכן' }}
     </button>
   </div>
