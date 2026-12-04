@@ -1,9 +1,21 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { BehaviorSubject, Observable, catchError, map, of, scan, startWith, switchMap } from 'rxjs';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, FormControl, ReactiveFormsModule } from '@angular/forms';
+import {
+  BehaviorSubject,
+  Observable,
+  catchError,
+  debounceTime,
+  distinctUntilChanged,
+  filter,
+  map,
+  of,
+  scan,
+  startWith,
+  switchMap,
+} from 'rxjs';
 import { PRIORITY_LABELS, STATUS_LABELS, endOfLocalDay, startOfLocalDay } from '../request-labels';
 import {
   PagedResult,
@@ -38,6 +50,9 @@ type ListEvent =
 // The same defaults as the API: first page, 20 requests, newest first.
 const DEFAULT_QUERY: RequestQuery = { page: 1, pageSize: 20, sortBy: 'CreatedAt', sortDirection: 'Desc' };
 
+// A search request is sent this long after the last key press, not on every character.
+export const SEARCH_DEBOUNCE_MS = 300;
+
 // The first direction when sorting by a new field: newest and most urgent first, titles A to Z.
 const FIRST_DIRECTION: Record<RequestSortField, SortDirection> = {
   CreatedAt: 'Desc',
@@ -70,6 +85,9 @@ export class RequestList {
     createdTo: '',
   });
 
+  // Free-text search in the title or the organization name. Sent while typing, after a pause.
+  protected readonly search = new FormControl('', { nonNullable: true });
+
   // The query the list shows. Every user action emits a new query.
   private readonly query$ = new BehaviorSubject<RequestQuery>(DEFAULT_QUERY);
   protected readonly query = toSignal(this.query$, { requireSync: true });
@@ -83,6 +101,22 @@ export class RequestList {
     ),
     { requireSync: true },
   );
+
+  constructor() {
+    // The search only updates the query. Loading, cancelling and the screen states are handled by the
+    // same stream as every other action, so a search and a filter change can never race each other.
+    this.search.valueChanges
+      .pipe(
+        map((text) => text.trim()),
+        debounceTime(SEARCH_DEBOUNCE_MS),
+        // Only spaces added or removed: the same search on the server, so no request.
+        distinctUntilChanged(),
+        // The query may already hold this text: "Clear" and the clear button update it at once.
+        filter((text) => text !== (this.query$.value.search ?? '')),
+        takeUntilDestroyed(),
+      )
+      .subscribe((text) => this.update({ search: text || null, page: 1 }));
+  }
 
   protected sortBy(field: RequestSortField): void {
     const current = this.query$.value;
@@ -107,9 +141,10 @@ export class RequestList {
     this.update({ pageSize: Number(pageSize), page: 1 });
   }
 
-  protected applyFilters(): void {
+  protected applyFilters(changes: Partial<RequestQuery> = {}): void {
     const value = this.filters.getRawValue();
     this.update({
+      ...changes,
       page: 1,
       status: (value.status || null) as RequestQuery['status'],
       priority: (value.priority || null) as RequestQuery['priority'],
@@ -120,9 +155,17 @@ export class RequestList {
     });
   }
 
+  // Clears the filters and the search together, in one request.
   protected clearFilters(): void {
     this.filters.reset();
-    this.applyFilters();
+    this.search.setValue('');
+    this.applyFilters({ search: null });
+  }
+
+  // A deliberate action, so the list updates at once, without the debounce.
+  protected clearSearch(): void {
+    this.search.setValue('');
+    this.update({ search: null, page: 1 });
   }
 
   // Sends the same query again.

@@ -1,3 +1,36 @@
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.search-box {
+  position: relative;
+  max-width: 32rem;
+}
+
+.search-box input {
+  width: 100%;
+  box-sizing: border-box;
+  padding-inline-end: 2rem;
+  font-size: 1rem;
+}
+
+/* Inside the field, at its end (the left side in RTL). */
+.clear-search {
+  position: absolute;
+  inset-inline-end: 0.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 0.4rem;
+  border: none;
+  background: transparent;
+  color: #555;
+  cursor: pointer;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;

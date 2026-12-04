@@ -4,7 +4,7 @@ import { Subject } from 'rxjs';
 import { endOfLocalDay, startOfLocalDay } from '../request-labels';
 import { PagedResult, RequestDto, RequestQuery } from '../request.models';
 import { RequestsApiService } from '../requests-api.service';
-import { RequestList } from './request-list';
+import { RequestList, SEARCH_DEBOUNCE_MS } from './request-list';
 
 // Stands in for the API: every call returns a Subject, so a test decides when and how each response arrives.
 class FakeRequestsApi {
@@ -223,5 +223,119 @@ describe('RequestList', () => {
 
     expect(text()).toContain('העמוד האחרון');
     expect(text()).not.toContain('תשובה ישנה');
+  });
+
+  describe('search', () => {
+    // A fake clock: the test moves time forward instead of waiting for the debounce.
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    function type(value: string) {
+      const input = element<HTMLInputElement>('#search')!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    function wait(ms: number) {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+    }
+
+    it('sends one request with the full text, from page 1, only after the pause', () => {
+      respond(page([request(1)], 2));
+
+      type('ת');
+      wait(100);
+      type('תש');
+      wait(100);
+      type('תשלום');
+      wait(SEARCH_DEBOUNCE_MS - 1);
+      expect(api.calls.length).toBe(1);
+
+      wait(1);
+      expect(api.calls.length).toBe(2);
+      expect(api.last.query).toMatchObject({ search: 'תשלום', page: 1, sortBy: 'CreatedAt' });
+    });
+
+    it('ignores spaces around the text, so the same search is not sent again', () => {
+      type('  תשלום ');
+      wait(SEARCH_DEBOUNCE_MS);
+      expect(api.last.query.search).toBe('תשלום');
+
+      type('תשלום   ');
+      wait(SEARCH_DEBOUNCE_MS);
+      expect(api.calls.length).toBe(2);
+    });
+
+    it('sends a request without the search when the text is deleted', () => {
+      type('תשלום');
+      wait(SEARCH_DEBOUNCE_MS);
+
+      type('');
+      wait(SEARCH_DEBOUNCE_MS);
+      expect(api.calls.length).toBe(3);
+      expect(api.last.query.search).toBeNull();
+    });
+
+    it('cancels the previous search, so its late response is not shown', () => {
+      type('תש');
+      wait(SEARCH_DEBOUNCE_MS);
+      const older = api.last;
+
+      type('תשלום');
+      wait(SEARCH_DEBOUNCE_MS);
+      const newer = api.last;
+      expect(older.response.observed).toBe(false);
+
+      newer.response.next(page([request(2, { title: 'תוצאת החיפוש האחרון' })], 1, 1));
+      older.response.next(page([request(1, { title: 'תוצאה ישנה' })], 1, 1));
+      fixture.detectChanges();
+
+      expect(text()).toContain('תוצאת החיפוש האחרון');
+      expect(text()).not.toContain('תוצאה ישנה');
+    });
+
+    it('keeps the search when filtering and paging', () => {
+      type('תשלום');
+      wait(SEARCH_DEBOUNCE_MS);
+      respond(page([request(1)]));
+
+      setField('status', 'Waiting');
+      button('סנן').click();
+      expect(api.last.query).toMatchObject({ search: 'תשלום', status: 'Waiting', page: 1 });
+      respond(page([request(1)]));
+
+      button('הבא').click();
+      expect(api.last.query).toMatchObject({ search: 'תשלום', status: 'Waiting', page: 2 });
+    });
+
+    it('shows the searched text when nothing is found, and Clear removes the search in one request', () => {
+      type('אין כזה');
+      wait(SEARCH_DEBOUNCE_MS);
+      respond(page([], 1, 0));
+      expect(text()).toContain('לא נמצאו פניות עבור "אין כזה"');
+
+      button('נקה סינון').click();
+      wait(SEARCH_DEBOUNCE_MS);
+
+      expect(api.calls.length).toBe(3);
+      expect(api.last.query.search).toBeNull();
+      expect(element<HTMLInputElement>('#search')!.value).toBe('');
+    });
+
+    it('clears the search at once with the clear button', () => {
+      type('תשלום');
+      wait(SEARCH_DEBOUNCE_MS);
+
+      element<HTMLButtonElement>('.clear-search')!.click();
+      expect(api.calls.length).toBe(3);
+      expect(api.last.query).toMatchObject({ search: null, page: 1 });
+
+      wait(SEARCH_DEBOUNCE_MS);
+      expect(api.calls.length).toBe(3);
+      fixture.detectChanges();
+      expect(element('.clear-search')).toBeNull();
+    });
   });
 });

@@ -1,3 +1,20 @@
+<div class="search" role="search">
+  <label for="search">חיפוש</label>
+  <div class="search-box">
+    <input
+      id="search"
+      type="text"
+      [formControl]="search"
+      placeholder="כותרת או שם ארגון"
+      maxlength="200"
+      autocomplete="off"
+    />
+    @if (search.value) {
+      <button type="button" class="clear-search" aria-label="נקה חיפוש" (click)="clearSearch()">✕</button>
+    }
+  </div>
+</div>
+
 <form class="filters" [formGroup]="filters" (ngSubmit)="applyFilters()">
   <label>
     סטטוס
@@ -72,7 +89,11 @@
   @if (result.totalCount === 0) {
     @if (!state.loading) {
       <div class="empty">
-        <p>לא נמצאו פניות שמתאימות לסינון</p>
+        @if (query().search; as searchText) {
+          <p>לא נמצאו פניות עבור "<span dir="auto">{{ searchText }}</span>"</p>
+        } @else {
+          <p>לא נמצאו פניות שמתאימות לסינון</p>
+        }
         <button type="button" (click)="clearFilters()">נקה סינון</button>
       </div>
     }
