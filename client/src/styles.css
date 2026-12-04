@@ -29,3 +29,16 @@ select {
   padding: 0.3rem;
   font: inherit;
 }
+
+/* Status tags, shared by the list and the summary. */
+.badge {
+  padding: 0.125rem 0.5rem;
+  border-radius: 1rem;
+  font-size: 0.8125rem;
+  background: #e5e7eb;
+}
+
+.badge[data-status='New'] { background: #dbeafe; }
+.badge[data-status='InProgress'] { background: #fef3c7; }
+.badge[data-status='Waiting'] { background: #ede9fe; }
+.badge[data-status='Completed'] { background: #d1fae5; }

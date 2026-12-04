@@ -1,0 +1,46 @@
+@let state = view();
+
+<section class="history" [attr.aria-label]="'היסטוריית שינויים של פנייה ' + request().id" [attr.aria-busy]="state.loading">
+  <h3>היסטוריית שינויים – פנייה {{ request().id }}</h3>
+
+  @if (state.loading && !state.entries) {
+    <p class="status" role="status">טוען היסטוריה…</p>
+  }
+
+  @if (state.error; as error) {
+    <div class="error" role="alert">
+      <p><strong>{{ error.title }}</strong></p>
+      @if (error.traceId) {
+        <p class="trace">מזהה שגיאה: <span dir="ltr">{{ error.traceId }}</span></p>
+      }
+      <button type="button" (click)="retry()">נסה שוב</button>
+    </div>
+  }
+
+  @if (state.entries; as entries) {
+    @if (entries.length === 0) {
+      <p class="status">לא נרשמו שינויי סטטוס לפנייה זו</p>
+    } @else {
+      <table [class.dimmed]="state.loading">
+        <thead>
+          <tr>
+            <th scope="col">מתי</th>
+            <th scope="col">מ-</th>
+            <th scope="col">ל-</th>
+            <th scope="col">עודכן על ידי</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (entry of entries; track entry.id) {
+            <tr>
+              <td dir="ltr">{{ entry.changedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+              <td>{{ statusLabels[entry.previousStatus] }}</td>
+              <td>{{ statusLabels[entry.newStatus] }}</td>
+              <td dir="auto">{{ entry.changedBy }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  }
+</section>

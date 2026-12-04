@@ -2,7 +2,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { endOfLocalDay, startOfLocalDay } from '../request-labels';
-import { PagedResult, RequestDto, RequestQuery, UpdateStatusRequest } from '../request.models';
+import {
+  PagedResult,
+  RequestDto,
+  RequestQuery,
+  RequestSummary,
+  StatusHistoryEntry,
+  UpdateStatusRequest,
+} from '../request.models';
 import { RequestsApiService } from '../requests-api.service';
 import { HIGHLIGHT_MS, RequestList, SEARCH_DEBOUNCE_MS } from './request-list';
 
@@ -26,6 +33,20 @@ class FakeRequestsApi {
     const response = new Subject<RequestDto>();
     this.updates.push({ id, body, response });
     return response;
+  }
+
+  // The summary and the history are separate components with their own tests. Here only the calls count.
+  summaryCalls = 0;
+  readonly historyCalls: number[] = [];
+
+  getSummary() {
+    this.summaryCalls++;
+    return new Subject<RequestSummary>();
+  }
+
+  getHistory(id: number) {
+    this.historyCalls.push(id);
+    return new Subject<StatusHistoryEntry[]>();
   }
 }
 
@@ -406,6 +427,63 @@ describe('RequestList', () => {
 
       updateButton(1).click();
       expect(api.updates[1].body).toEqual({ status: 'InProgress', rowVersion: 'AAAAAAAAB9X=', changedBy: 'דנה' });
+    });
+  });
+
+  describe('summary and history', () => {
+    const historyButton = (id: number) =>
+      element<HTMLTableRowElement>('tbody')!
+        .querySelectorAll<HTMLButtonElement>('.history-toggle')
+        .item([1, 2].indexOf(id));
+    const openHistories = () =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tr.history-row')).map((tr) => tr.id);
+
+    it('opens the history under a row, closes it, and keeps only one open', () => {
+      respond(page([request(1), request(2)]));
+
+      historyButton(1).click();
+      fixture.detectChanges();
+      expect(openHistories()).toEqual(['history-1']);
+      expect(historyButton(1).getAttribute('aria-expanded')).toBe('true');
+      expect(api.historyCalls).toEqual([1]);
+
+      historyButton(1).click();
+      fixture.detectChanges();
+      expect(openHistories()).toEqual([]);
+      expect(historyButton(1).getAttribute('aria-expanded')).toBe('false');
+
+      historyButton(1).click();
+      historyButton(2).click();
+      fixture.detectChanges();
+      expect(openHistories()).toEqual(['history-2']);
+    });
+
+    it('loads the summary again after a status update', () => {
+      respond(page([request(1, { status: 'New' })]));
+      expect(api.summaryCalls).toBe(1);
+
+      const name = element<HTMLInputElement>('#changed-by')!;
+      name.value = 'דנה';
+      name.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      element<HTMLButtonElement>('app-status-editor button')!.click();
+      api.updates[0].response.next(request(1, { status: 'InProgress', rowVersion: 'AAAAAAAAB9I=' }));
+      fixture.detectChanges();
+
+      expect(api.summaryCalls).toBe(2);
+      expect(api.calls.length).toBe(1);
+    });
+
+    it('closes the open history when moving to another page', () => {
+      respond(page([request(1), request(2)]));
+      historyButton(1).click();
+      fixture.detectChanges();
+
+      button('הבא').click();
+      respond(page([request(21), request(22)], 2));
+
+      expect(openHistories()).toEqual([]);
+      expect(api.last.query.page).toBe(2);
     });
   });
 });

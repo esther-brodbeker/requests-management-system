@@ -1,3 +1,5 @@
+<app-request-summary [refresh]="summaryVersion()" />
+
 <div class="search" role="search">
   <label for="search">חיפוש</label>
   <div class="search-box">
@@ -168,9 +170,25 @@
             <td dir="ltr">{{ request.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
             <td dir="ltr">{{ request.updatedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
             <td>
-              <app-status-editor [request]="request" [changedBy]="changedBy()" (finished)="statusUpdated($event)" />
+              <div class="actions">
+                <app-status-editor [request]="request" [changedBy]="changedBy()" (finished)="statusUpdated($event)" />
+                <button
+                  type="button"
+                  class="secondary history-toggle"
+                  [attr.aria-expanded]="openHistoryId() === request.id"
+                  [attr.aria-controls]="'history-' + request.id"
+                  (click)="toggleHistory(request.id)"
+                >
+                  היסטוריה
+                </button>
+              </div>
             </td>
           </tr>
+          @if (openHistoryId() === request.id) {
+            <tr class="history-row" [id]="'history-' + request.id">
+              <td colspan="9"><app-status-history [request]="request" /></td>
+            </tr>
+          }
         }
       </tbody>
     </table>

@@ -1,0 +1,36 @@
+.history {
+  padding: 0.5rem 1rem 0.75rem;
+}
+
+h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9375rem;
+}
+
+table {
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+th,
+td {
+  padding: 0.25rem 0.75rem;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: start;
+}
+
+table.dimmed {
+  opacity: 0.5;
+}
+
+.status,
+.trace {
+  color: #555;
+  font-size: 0.875rem;
+}
+
+.error {
+  border: 1px solid #d33;
+  background: #fdecec;
+  padding: 0.5rem 1rem;
+}

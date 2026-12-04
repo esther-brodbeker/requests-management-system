@@ -1,5 +1,4 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -21,7 +20,6 @@ import {
 import { PRIORITY_LABELS, STATUS_LABELS, endOfLocalDay, startOfLocalDay } from '../request-labels';
 import {
   PagedResult,
-  ProblemDetails,
   REQUEST_PRIORITIES,
   REQUEST_STATUSES,
   RequestDto,
@@ -29,26 +27,23 @@ import {
   RequestSortField,
   SortDirection,
 } from '../request.models';
+import { LoadError, toLoadError } from '../http-errors';
 import { RequestsApiService } from '../requests-api.service';
+import { RequestSummary } from '../request-summary/request-summary';
 import { StatusEditor, StatusUpdateResult } from '../status-editor/status-editor';
-
-export interface ListError {
-  title: string;
-  details: string[];
-  traceId?: string;
-}
+import { StatusHistory } from '../status-history/status-history';
 
 // What the list shows. The last result stays while the next page loads, so the screen does not jump.
 interface ListView {
   loading: boolean;
   result: PagedResult<RequestDto> | null;
-  error: ListError | null;
+  error: LoadError | null;
 }
 
 type ListEvent =
   | { type: 'loading' }
   | { type: 'loaded'; result: PagedResult<RequestDto> }
-  | { type: 'failed'; error: ListError }
+  | { type: 'failed'; error: LoadError }
   | { type: 'replaced'; request: RequestDto };
 
 // The same defaults as the API: first page, 20 requests, newest first.
@@ -69,7 +64,7 @@ const FIRST_DIRECTION: Record<RequestSortField, SortDirection> = {
 
 @Component({
   selector: 'app-request-list',
-  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, StatusEditor],
+  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, StatusEditor, RequestSummary, StatusHistory],
   templateUrl: './request-list.html',
   styleUrl: './request-list.css',
 })
@@ -116,6 +111,11 @@ export class RequestList {
   protected readonly changedBy = signal('');
   protected readonly updateResult = signal<StatusUpdateResult | null>(null);
   protected readonly highlightedId = signal<number | null>(null);
+
+  // Increased when a status changes, so the summary loads the new counts.
+  protected readonly summaryVersion = signal(0);
+  // The request whose history is open under its row. One at a time.
+  protected readonly openHistoryId = signal<number | null>(null);
   private highlightTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
@@ -144,9 +144,15 @@ export class RequestList {
       return;
     }
     this.replaced$.next(result.request);
+    // After a success or a 409 the data on the server changed, so the counts did too.
+    this.summaryVersion.update((version) => version + 1);
     if (!result.ok) {
       this.highlight(result.request.id);
     }
+  }
+
+  protected toggleHistory(id: number): void {
+    this.openHistoryId.update((open) => (open === id ? null : id));
   }
 
   protected dismissResult(): void {
@@ -214,7 +220,9 @@ export class RequestList {
     this.update({});
   }
 
+  // Any change to the query loads other rows, so an open history closes.
   private update(changes: Partial<RequestQuery>): void {
+    this.openHistoryId.set(null);
     this.query$.next({ ...this.query$.value, ...changes });
   }
 
@@ -222,7 +230,9 @@ export class RequestList {
     return this.api.getRequests(query).pipe(
       map((result): ListEvent => ({ type: 'loaded', result })),
       // Inside switchMap: an error ends only this request, and the list keeps working.
-      catchError((error: unknown) => of<ListEvent>({ type: 'failed', error: toListError(error) })),
+      catchError((error: unknown) =>
+        of<ListEvent>({ type: 'failed', error: toLoadError(error, 'אירעה שגיאה בטעינת הפניות') }),
+      ),
       startWith<ListEvent>({ type: 'loading' }),
     );
   }
@@ -249,25 +259,4 @@ function reduce(view: ListView, event: ListEvent): ListView {
           }
         : view;
   }
-}
-
-// Turns an HTTP error into a message for the user. 400 shows the server's field messages.
-export function toListError(error: unknown): ListError {
-  if (!(error instanceof HttpErrorResponse)) {
-    return { title: 'אירעה שגיאה בטעינת הפניות', details: [] };
-  }
-
-  // 0: the browser got no response. 502–504: the dev server proxy could not reach the API.
-  if (error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504) {
-    return { title: 'אין חיבור לשרת', details: [] };
-  }
-
-  const problem = (typeof error.error === 'object' ? error.error : null) as ProblemDetails | null;
-  if (error.status === 400) {
-    // A message that applies to several fields (such as an invalid date range) is shown once.
-    const details = problem?.errors ? Object.values(problem.errors).flat() : [problem?.detail ?? ''];
-    return { title: 'הבקשה לא תקינה:', details: [...new Set(details)].filter(Boolean) };
-  }
-
-  return { title: 'אירעה שגיאה בטעינת הפניות', details: [], traceId: problem?.traceId };
 }

@@ -107,17 +107,6 @@ button.sort:focus-visible {
   outline: 2px solid #1a56db;
 }
 
-.badge {
-  padding: 0.125rem 0.5rem;
-  border-radius: 1rem;
-  font-size: 0.8125rem;
-  background: #e5e7eb;
-}
-
-.badge[data-status='New'] { background: #dbeafe; }
-.badge[data-status='InProgress'] { background: #fef3c7; }
-.badge[data-status='Waiting'] { background: #ede9fe; }
-.badge[data-status='Completed'] { background: #d1fae5; }
 
 .pager {
   margin-top: 1rem;
@@ -178,4 +167,25 @@ td[dir='ltr'] {
 tr.highlighted td {
   background: #fff7d6;
   transition: background 0.3s;
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.history-toggle {
+  padding: 0.2rem 0.6rem;
+}
+
+.history-toggle[aria-expanded='true'] {
+  background: #e8effd;
+}
+
+/* The open history, under its row. */
+tr.history-row > td {
+  background: #f9fafb;
+  padding: 0;
 }

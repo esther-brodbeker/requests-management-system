@@ -1,0 +1,52 @@
+@let state = view();
+
+<section class="summary" aria-labelledby="summary-title" [attr.aria-busy]="state.loading">
+  <div class="summary-header">
+    <h2 id="summary-title">סיכום</h2>
+    @if (state.summary; as summary) {
+      <p class="total"><strong>{{ summary.totalCount | number }}</strong> פניות</p>
+    }
+    <button type="button" class="secondary" [disabled]="state.loading" (click)="reload()">רענן</button>
+  </div>
+
+  @if (state.loading && !state.summary) {
+    <p class="status" role="status">טוען סיכום…</p>
+  }
+
+  @if (state.error; as error) {
+    <div class="error" role="alert">
+      <p><strong>{{ error.title }}</strong></p>
+      @if (error.traceId) {
+        <p class="trace">מזהה שגיאה: <span dir="ltr">{{ error.traceId }}</span></p>
+      }
+      <button type="button" (click)="reload()">נסה שוב</button>
+    </div>
+  }
+
+  @if (state.summary; as summary) {
+    <div class="groups" [class.dimmed]="state.loading">
+      <dl class="group" aria-label="לפי סטטוס">
+        @for (item of summary.byStatus; track item.status) {
+          <div class="item">
+            <dt><span class="badge" [attr.data-status]="item.status">{{ statusLabels[item.status] }}</span></dt>
+            <dd>
+              {{ item.count | number }}
+              <span class="percent">({{ percent(item.count, summary.totalCount) | number: '1.0-1' }}%)</span>
+            </dd>
+          </div>
+        }
+      </dl>
+      <dl class="group" aria-label="לפי עדיפות">
+        @for (item of summary.byPriority; track item.priority) {
+          <div class="item">
+            <dt>{{ priorityLabels[item.priority] }}</dt>
+            <dd>
+              {{ item.count | number }}
+              <span class="percent">({{ percent(item.count, summary.totalCount) | number: '1.0-1' }}%)</span>
+            </dd>
+          </div>
+        }
+      </dl>
+    </div>
+  }
+</section>
