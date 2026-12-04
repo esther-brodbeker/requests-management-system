@@ -1,0 +1,19 @@
+@if (options().length) {
+  <div class="editor">
+    <select
+      [attr.aria-label]="'סטטוס חדש לפנייה ' + request().id"
+      [value]="selected()"
+      [disabled]="saving()"
+      (change)="selected.set($any($event.target).value)"
+    >
+      @for (status of options(); track status) {
+        <option [value]="status" [selected]="status === selected()">{{ statusLabels[status] }}</option>
+      }
+    </select>
+    <button type="button" [disabled]="!canSave()" (click)="save()">
+      {{ saving() ? 'שומר…' : 'עדכן' }}
+    </button>
+  </div>
+} @else {
+  <span class="none" aria-label="אין מעבר אפשרי">—</span>
+}

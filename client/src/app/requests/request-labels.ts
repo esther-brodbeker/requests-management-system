@@ -8,6 +8,15 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
   Completed: 'הושלמה',
 };
 
+// The status changes the server allows (C1, RequestStatusTransitions). Used only to offer valid choices:
+// the server still checks every change, and its message is shown if the two lists ever differ.
+export const NEXT_STATUSES: Record<RequestStatus, readonly RequestStatus[]> = {
+  New: ['InProgress'],
+  InProgress: ['Waiting', 'Completed'],
+  Waiting: ['InProgress'],
+  Completed: [],
+};
+
 export const PRIORITY_LABELS: Record<RequestPriority, string> = {
   Low: 'נמוכה',
   Medium: 'בינונית',

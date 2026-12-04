@@ -2,9 +2,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { endOfLocalDay, startOfLocalDay } from '../request-labels';
-import { PagedResult, RequestDto, RequestQuery } from '../request.models';
+import { PagedResult, RequestDto, RequestQuery, UpdateStatusRequest } from '../request.models';
 import { RequestsApiService } from '../requests-api.service';
-import { RequestList, SEARCH_DEBOUNCE_MS } from './request-list';
+import { HIGHLIGHT_MS, RequestList, SEARCH_DEBOUNCE_MS } from './request-list';
 
 // Stands in for the API: every call returns a Subject, so a test decides when and how each response arrives.
 class FakeRequestsApi {
@@ -18,6 +18,14 @@ class FakeRequestsApi {
 
   get last() {
     return this.calls[this.calls.length - 1];
+  }
+
+  readonly updates: { id: number; body: UpdateStatusRequest; response: Subject<RequestDto> }[] = [];
+
+  updateStatus(id: number, body: UpdateStatusRequest) {
+    const response = new Subject<RequestDto>();
+    this.updates.push({ id, body, response });
+    return response;
   }
 }
 
@@ -336,6 +344,68 @@ describe('RequestList', () => {
       expect(api.calls.length).toBe(3);
       fixture.detectChanges();
       expect(element('.clear-search')).toBeNull();
+    });
+  });
+
+  describe('status update', () => {
+    function typeName(name: string) {
+      const field = element<HTMLInputElement>('#changed-by')!;
+      field.value = name;
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    const row = (id: number) =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')).find(
+        (tr) => tr.querySelector('td')?.textContent?.trim() === String(id),
+      ) as HTMLTableRowElement;
+    const updateButton = (id: number) => row(id).querySelector<HTMLButtonElement>('app-status-editor button')!;
+
+    afterEach(() => vi.useRealTimers());
+
+    it('replaces the row with the updated request and shows a message, without reloading the list', () => {
+      respond(page([request(1, { status: 'New' }), request(2)]));
+      typeName('דנה');
+      updateButton(1).click();
+
+      expect(api.updates[0].body).toEqual({ status: 'InProgress', rowVersion: 'AAAAAAAAB9E=', changedBy: 'דנה' });
+
+      api.updates[0].response.next(request(1, { status: 'InProgress', rowVersion: 'AAAAAAAAB9I=' }));
+      api.updates[0].response.complete();
+      fixture.detectChanges();
+
+      expect(api.calls.length).toBe(1);
+      expect(row(1).querySelector('.badge')?.textContent?.trim()).toBe('בטיפול');
+      expect(element('[role="status"].update-result')?.textContent).toContain("פנייה 1 עודכנה ל'בטיפול'");
+
+      button('✕').click();
+      fixture.detectChanges();
+      expect(element('.update-result')).toBeNull();
+    });
+
+    it('after a 409 shows the current request, highlighted, and the next update sends its row version', () => {
+      vi.useFakeTimers();
+      respond(page([request(1, { status: 'New' })]));
+      typeName('דנה');
+      updateButton(1).click();
+
+      const current = request(1, { status: 'Waiting', rowVersion: 'AAAAAAAAB9X=' });
+      api.updates[0].response.error(
+        new HttpErrorResponse({ status: 409, error: { title: 'Conflict', currentRequest: current } }),
+      );
+      fixture.detectChanges();
+
+      expect(element('[role="alert"].update-result')?.textContent).toContain('עודכנה בינתיים על ידי משתמש אחר');
+      expect(row(1).querySelector('.badge')?.textContent?.trim()).toBe('ממתינה');
+      expect(row(1).classList).toContain('highlighted');
+      expect(api.updates.length).toBe(1);
+
+      vi.advanceTimersByTime(HIGHLIGHT_MS);
+      fixture.detectChanges();
+      expect(row(1).classList).not.toContain('highlighted');
+
+      updateButton(1).click();
+      expect(api.updates[1].body).toEqual({ status: 'InProgress', rowVersion: 'AAAAAAAAB9X=', changedBy: 'דנה' });
     });
   });
 });

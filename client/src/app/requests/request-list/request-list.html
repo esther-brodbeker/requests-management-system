@@ -62,6 +62,38 @@
   </div>
 </form>
 
+<div class="changed-by">
+  <label for="changed-by">שם המעדכן</label>
+  <input
+    id="changed-by"
+    type="text"
+    maxlength="100"
+    autocomplete="name"
+    placeholder="נדרש לעדכון סטטוס"
+    [value]="changedBy()"
+    (input)="changedBy.set($any($event.target).value)"
+  />
+</div>
+
+@if (updateResult(); as result) {
+  <div class="update-result" [class.ok]="result.ok" [attr.role]="result.ok ? 'status' : 'alert'">
+    <div>
+      <p>{{ result.message }}</p>
+      @if (result.details?.length) {
+        <ul>
+          @for (detail of result.details; track $index) {
+            <li dir="auto">{{ detail }}</li>
+          }
+        </ul>
+      }
+      @if (result.traceId) {
+        <p class="trace">מזהה שגיאה: <span dir="ltr">{{ result.traceId }}</span></p>
+      }
+    </div>
+    <button type="button" class="dismiss" aria-label="סגור הודעה" (click)="dismissResult()">✕</button>
+  </div>
+}
+
 @let state = view();
 
 @if (state.loading) {
@@ -121,11 +153,12 @@
             </button>
           </th>
           <th scope="col">עודכנה</th>
+          <th scope="col">פעולה</th>
         </tr>
       </thead>
       <tbody>
         @for (request of result.items; track request.id) {
-          <tr>
+          <tr [class.highlighted]="highlightedId() === request.id">
             <td>{{ request.id }}</td>
             <td>{{ request.title }}</td>
             <td>{{ request.organizationName }}</td>
@@ -134,6 +167,9 @@
             <td>{{ request.assignedTo ?? '—' }}</td>
             <td dir="ltr">{{ request.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
             <td dir="ltr">{{ request.updatedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+            <td>
+              <app-status-editor [request]="request" [changedBy]="changedBy()" (finished)="statusUpdated($event)" />
+            </td>
           </tr>
         }
       </tbody>

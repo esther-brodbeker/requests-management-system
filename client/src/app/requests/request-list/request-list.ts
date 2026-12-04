@@ -1,6 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule } from '@angular/forms';
 import {
@@ -11,9 +11,11 @@ import {
   distinctUntilChanged,
   filter,
   map,
+  merge,
   of,
   scan,
   startWith,
+  Subject,
   switchMap,
 } from 'rxjs';
 import { PRIORITY_LABELS, STATUS_LABELS, endOfLocalDay, startOfLocalDay } from '../request-labels';
@@ -28,6 +30,7 @@ import {
   SortDirection,
 } from '../request.models';
 import { RequestsApiService } from '../requests-api.service';
+import { StatusEditor, StatusUpdateResult } from '../status-editor/status-editor';
 
 export interface ListError {
   title: string;
@@ -45,13 +48,17 @@ interface ListView {
 type ListEvent =
   | { type: 'loading' }
   | { type: 'loaded'; result: PagedResult<RequestDto> }
-  | { type: 'failed'; error: ListError };
+  | { type: 'failed'; error: ListError }
+  | { type: 'replaced'; request: RequestDto };
 
 // The same defaults as the API: first page, 20 requests, newest first.
 const DEFAULT_QUERY: RequestQuery = { page: 1, pageSize: 20, sortBy: 'CreatedAt', sortDirection: 'Desc' };
 
 // A search request is sent this long after the last key press, not on every character.
 export const SEARCH_DEBOUNCE_MS = 300;
+
+// How long a row that another user changed stays highlighted after a 409.
+export const HIGHLIGHT_MS = 3000;
 
 // The first direction when sorting by a new field: newest and most urgent first, titles A to Z.
 const FIRST_DIRECTION: Record<RequestSortField, SortDirection> = {
@@ -62,7 +69,7 @@ const FIRST_DIRECTION: Record<RequestSortField, SortDirection> = {
 
 @Component({
   selector: 'app-request-list',
-  imports: [ReactiveFormsModule, DatePipe, DecimalPipe],
+  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, StatusEditor],
   templateUrl: './request-list.html',
   styleUrl: './request-list.css',
 })
@@ -92,15 +99,24 @@ export class RequestList {
   private readonly query$ = new BehaviorSubject<RequestQuery>(DEFAULT_QUERY);
   protected readonly query = toSignal(this.query$, { requireSync: true });
 
+  // A request returned by a status update. It replaces its row without reloading the page.
+  private readonly replaced$ = new Subject<RequestDto>();
+
   protected readonly view = toSignal(
-    this.query$.pipe(
+    merge(
       // switchMap unsubscribes from the previous request, so HttpClient cancels it
       // and a slow old response can never replace a newer one.
-      switchMap((query) => this.load(query)),
-      scan(reduce, { loading: true, result: null, error: null } as ListView),
-    ),
+      this.query$.pipe(switchMap((query) => this.load(query))),
+      this.replaced$.pipe(map((request): ListEvent => ({ type: 'replaced', request }))),
+    ).pipe(scan(reduce, { loading: true, result: null, error: null } as ListView)),
     { requireSync: true },
   );
+
+  // The name saved with each status change (see decision 10). Kept only while the page is open.
+  protected readonly changedBy = signal('');
+  protected readonly updateResult = signal<StatusUpdateResult | null>(null);
+  protected readonly highlightedId = signal<number | null>(null);
+  private highlightTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     // The search only updates the query. Loading, cancelling and the screen states are handled by the
@@ -116,6 +132,31 @@ export class RequestList {
         takeUntilDestroyed(),
       )
       .subscribe((text) => this.update({ search: text || null, page: 1 }));
+
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.highlightTimer));
+  }
+
+  // The row shows the request as the server returned it, so the next update sends the current rowVersion.
+  // After a 409 the row shows the other user's change, highlighted, and the user decides again.
+  protected statusUpdated(result: StatusUpdateResult): void {
+    this.updateResult.set(result);
+    if (!result.request) {
+      return;
+    }
+    this.replaced$.next(result.request);
+    if (!result.ok) {
+      this.highlight(result.request.id);
+    }
+  }
+
+  protected dismissResult(): void {
+    this.updateResult.set(null);
+  }
+
+  private highlight(id: number): void {
+    clearTimeout(this.highlightTimer);
+    this.highlightedId.set(id);
+    this.highlightTimer = setTimeout(() => this.highlightedId.set(null), HIGHLIGHT_MS);
   }
 
   protected sortBy(field: RequestSortField): void {
@@ -195,6 +236,18 @@ function reduce(view: ListView, event: ListEvent): ListView {
       return { loading: false, result: event.result, error: null };
     case 'failed':
       return { loading: false, result: null, error: event.error };
+    case 'replaced':
+      // The row stays where it is, even if it no longer matches the filter, so it does not disappear
+      // under the user's hand. The next load shows the list as the server sorts and filters it.
+      return view.result
+        ? {
+            ...view,
+            result: {
+              ...view.result,
+              items: view.result.items.map((item) => (item.id === event.request.id ? event.request : item)),
+            },
+          }
+        : view;
   }
 }
 

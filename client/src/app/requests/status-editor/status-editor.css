@@ -1,0 +1,13 @@
+.editor {
+  display: flex;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.editor button {
+  padding: 0.2rem 0.6rem;
+}
+
+.none {
+  color: #9ca3af;
+}

@@ -135,3 +135,47 @@ button.sort:focus-visible {
 td[dir='ltr'] {
   white-space: nowrap;
 }
+
+.changed-by {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+  max-width: 16rem;
+}
+
+/* The result of the last status update: green for success, red for failure. */
+.update-result {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 1rem;
+  border: 1px solid #d33;
+  background: #fdecec;
+  padding: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.update-result.ok {
+  border-color: #16a34a;
+  background: #ecfdf3;
+}
+
+.update-result p {
+  margin: 0.25rem 0;
+}
+
+.dismiss {
+  border: none;
+  background: transparent;
+  color: #555;
+  cursor: pointer;
+  padding: 0 0.25rem;
+}
+
+/* A row that another user changed (409), so the user sees what is different. */
+tr.highlighted td {
+  background: #fff7d6;
+  transition: background 0.3s;
+}
