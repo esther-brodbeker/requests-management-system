@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Subject } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { endOfLocalDay, startOfLocalDay } from '../request-labels';
 import {
   PagedResult,
@@ -48,6 +48,14 @@ class FakeRequestsApi {
     this.historyCalls.push(id);
     return new Subject<StatusHistoryEntry[]>();
   }
+
+  getOrganizations() {
+    return of(['ברק תעשיות', 'חברת ברק ייעוץ']);
+  }
+
+  getAssignees() {
+    return of(['דנה כהן', 'משה לוי']);
+  }
 }
 
 function request(id: number, overrides: Partial<RequestDto> = {}): RequestDto {
@@ -86,8 +94,16 @@ describe('RequestList', () => {
     fixture.detectChanges();
   }
 
+  // Picks a status in the status editor inside the given element (a row, or the whole list).
+  function chooseStatus(scope: Element, status: string) {
+    const select = scope.querySelector<HTMLSelectElement>('app-status-editor select')!;
+    select.value = status;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
+
   function setField(name: string, value: string) {
-    const field = element<HTMLInputElement | HTMLSelectElement>(`[formControlName="${name}"]`)!;
+    const field = element<HTMLInputElement | HTMLSelectElement>(`[formControlName="${name}"], #filter-${name}`)!;
     field.value = value;
     field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input'));
   }
@@ -148,7 +164,7 @@ describe('RequestList', () => {
     expect(text()).toContain('טוען פניות…');
   });
 
-  it('shows each field message of a 400 response once, and a connection message when the server is down', () => {
+  it('shows each field message of a 400 response once, without Retry, and a connection message when the server is down', () => {
     api.last.response.error(
       new HttpErrorResponse({
         status: 400,
@@ -164,11 +180,13 @@ describe('RequestList', () => {
     expect(text()).toContain('הבקשה לא תקינה:');
     expect(text()).toContain('CreatedFrom must be earlier than or equal to CreatedTo.');
     expect(fixture.nativeElement.querySelectorAll('[role="alert"] li').length).toBe(1);
+    expect(button('נסה שוב')).toBeUndefined();
 
-    button('נסה שוב').click();
+    button('סנן').click();
     api.last.response.error(new HttpErrorResponse({ status: 0 }));
     fixture.detectChanges();
     expect(text()).toContain('אין חיבור לשרת');
+    expect(button('נסה שוב')).toBeDefined();
   });
 
   it('sorts by a column, then reverses the direction, and returns to page 1', () => {
@@ -223,6 +241,66 @@ describe('RequestList', () => {
       createdFrom: null,
       createdTo: null,
     });
+  });
+
+  it('blocks a reversed date range with a Hebrew message and sends no request', () => {
+    setField('createdFrom', '2026-12-04');
+    setField('createdTo', '2026-12-01');
+    fixture.detectChanges();
+
+    expect(text()).toContain('תאריך ההתחלה מאוחר מתאריך הסיום');
+    expect(button('סנן').disabled).toBe(true);
+    element<HTMLFormElement>('form.filters')!.dispatchEvent(new Event('submit'));
+    expect(api.calls.length).toBe(1);
+
+    setField('createdTo', '2026-12-04');
+    fixture.detectChanges();
+    expect(text()).not.toContain('תאריך ההתחלה מאוחר מתאריך הסיום');
+    button('סנן').click();
+    expect(api.calls.length).toBe(2);
+  });
+
+  it('suggests the organization and assignee names from the server under their fields', () => {
+    const namesUnder = (id: string) => {
+      const field = element<HTMLInputElement>(`#${id}`)!;
+      field.dispatchEvent(new Event('focus'));
+      fixture.detectChanges();
+      return Array.from(fixture.nativeElement.querySelectorAll(`#${id}-names li`)).map((li) =>
+        (li as HTMLElement).textContent?.trim(),
+      );
+    };
+
+    expect(namesUnder('filter-organizationName')).toEqual(['ברק תעשיות', 'חברת ברק ייעוץ']);
+    expect(namesUnder('filter-assignedTo')).toEqual(['דנה כהן', 'משה לוי']);
+  });
+
+  it('explains under the updater field why the status cannot be updated yet', () => {
+    respond(page([request(1)]));
+    expect(element('#changed-by-hint')?.textContent).toContain('יש למלא קודם את שם המעדכן');
+
+    const name = element<HTMLInputElement>('#changed-by')!;
+    name.value = 'דנה';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(element('#changed-by-hint')).toBeNull();
+  });
+
+  it('takes the user to the updater field, marked red, when Update is clicked without a name', () => {
+    respond(page([request(1, { status: 'New' })]));
+    chooseStatus(fixture.nativeElement, 'InProgress');
+    element<HTMLButtonElement>('app-status-editor button')!.click();
+    fixture.detectChanges();
+
+    const name = element<HTMLInputElement>('#changed-by')!;
+    expect(api.updates.length).toBe(0);
+    expect(document.activeElement).toBe(name);
+    expect(name.classList).toContain('required');
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+
+    name.value = 'דנה';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(name.classList).not.toContain('required');
   });
 
   it('sends the date range from the start of the first local day to the end of the last', () => {
@@ -387,6 +465,7 @@ describe('RequestList', () => {
     it('replaces the row with the updated request and shows a message, without reloading the list', () => {
       respond(page([request(1, { status: 'New' }), request(2)]));
       typeName('דנה');
+      chooseStatus(row(1), 'InProgress');
       updateButton(1).click();
 
       expect(api.updates[0].body).toEqual({ status: 'InProgress', rowVersion: 'AAAAAAAAB9E=', changedBy: 'דנה' });
@@ -408,6 +487,7 @@ describe('RequestList', () => {
       vi.useFakeTimers();
       respond(page([request(1, { status: 'New' })]));
       typeName('דנה');
+      chooseStatus(row(1), 'InProgress');
       updateButton(1).click();
 
       const current = request(1, { status: 'Waiting', rowVersion: 'AAAAAAAAB9X=' });
@@ -425,6 +505,7 @@ describe('RequestList', () => {
       fixture.detectChanges();
       expect(row(1).classList).not.toContain('highlighted');
 
+      chooseStatus(row(1), 'InProgress');
       updateButton(1).click();
       expect(api.updates[1].body).toEqual({ status: 'InProgress', rowVersion: 'AAAAAAAAB9X=', changedBy: 'דנה' });
     });
@@ -437,6 +518,7 @@ describe('RequestList', () => {
       name.value = 'דנה';
       name.dispatchEvent(new Event('input'));
       fixture.detectChanges();
+      chooseStatus(fixture.nativeElement, 'InProgress');
       element<HTMLButtonElement>('app-status-editor button')!.click();
       fixture.detectChanges();
     }
@@ -507,6 +589,7 @@ describe('RequestList', () => {
       name.value = 'דנה';
       name.dispatchEvent(new Event('input'));
       fixture.detectChanges();
+      chooseStatus(fixture.nativeElement, 'InProgress');
       element<HTMLButtonElement>('app-status-editor button')!.click();
       api.updates[0].response.next(request(1, { status: 'InProgress', rowVersion: 'AAAAAAAAB9I=' }));
       fixture.detectChanges();

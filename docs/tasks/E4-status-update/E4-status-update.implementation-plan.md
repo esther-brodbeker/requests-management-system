@@ -25,8 +25,17 @@ export class StatusEditor {
   readonly save = output<RequestStatus>();          // the chosen status
 
   protected readonly options = computed(() => NEXT_STATUSES[this.request().status]);
-  protected readonly selected = linkedSignal(() => this.options()[0]);   // resets when the row is replaced
-  protected readonly canSave = computed(() => !this.saving() && this.changedBy().trim() !== '' && !!this.selected());
+  protected readonly selected = linkedSignal<RequestDto, RequestStatus | null>({
+    source: this.request,
+    computation: () => null,                        // nothing chosen; cleared when the row is replaced
+  });
+  readonly nameMissing = output<void>();             // the list focuses the updater name field
+
+  // The button stays clickable: a click sends the update, or shows what is missing next to it.
+  private readonly missing = computed(() =>
+    this.changedBy().trim() === '' ? 'יש למלא קודם שם מעדכן' : !this.selected() ? 'יש לבחור סטטוס' : null);
+  private readonly clicked = linkedSignal({ source: this.request, computation: () => false });
+  protected readonly message = computed(() => (this.clicked() ? this.missing() : null));
 }
 
 // RequestList
@@ -68,6 +77,7 @@ case 'replaced':
 | החלטה | נימוק | חלופה שנשקלה |
 |---|---|---|
 | **רכיב תצוגה לשורה, והעדכון נשלח מהרשימה** | השורה עלולה לצאת מהמסך לפני שהשרת עונה. הרשימה נשארת, ולכן ההודעה מוצגת והסיכום מתעדכן תמיד. תרגום התשובות נמצא בפונקציות נפרדות, כך שהרשימה לא מתארכת | הקריאה לשרת מתוך רכיב השורה: כשהשורה יוצאת מהמסך התוצאה אובדת, אף שהעדכון נשמר |
+| **"עדכן" לחיץ, ומסביר מה חסר** | כפתור מושבת לא אומר למה, וההסבר ליד שדה השם רחוק מהשורה. לחיצה מציגה את החסר ליד הכפתור ומעבירה לשדה השם | כפתור מושבת עם רמז (`title`): הרמז מופיע רק במעבר עכבר, ובכפתור מושבת לרוב לא מופיע כלל |
 | **החלפת השורה בתשובת השרת** | הסטטוס, `UpdatedAt` ו-`RowVersion` החדשים מגיעים מהשרת, ועדכון נוסף עובד מיד | טעינה מחדש של כל הדף: בקשה נוספת, והשורה עלולה להיעלם בגלל המסנן |
 | **ב-409, השורה מקבלת את `currentRequest`** | המשתמש רואה את המצב האמיתי, והבחירה הבאה נשלחת עם ה-`RowVersion` הנכון | הודעה בלבד: עדכון חוזר היה מקבל 409 שוב, עד רענון |
 | **ללא ניסיון חוזר אוטומטי ב-409** | משתמש אחר שינה את הפנייה, ורק המשתמש יכול להחליט אם השינוי שלו עדיין נכון | שליחה חוזרת עם ה-`RowVersion` החדש: דורסת את השינוי של המשתמש האחר, בדיוק מה ש-C2 מונע |

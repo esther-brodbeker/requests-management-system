@@ -30,7 +30,23 @@ public class RequestsController(
         return Ok(await requestQueryService.GetSummaryAsync(cancellationToken));
     }
 
-    // GET /requests/{id}/history: the status changes of a request, oldest first.
+    // GET /requests/organizations: the organization names, sorted, for the organization filter.
+    [HttpGet("organizations")]
+    [ProducesResponseType<IReadOnlyList<string>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<string>>> GetOrganizations(CancellationToken cancellationToken)
+    {
+        return Ok(await requestQueryService.GetOrganizationsAsync(cancellationToken));
+    }
+
+    // GET /requests/assignees: the assignee names, sorted, for the assignee filter.
+    [HttpGet("assignees")]
+    [ProducesResponseType<IReadOnlyList<string>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<string>>> GetAssignees(CancellationToken cancellationToken)
+    {
+        return Ok(await requestQueryService.GetAssigneesAsync(cancellationToken));
+    }
+
+    // GET /requests/{id}/history: the status changes of a request, newest first.
     // An empty list means the request exists but was never changed.
     [HttpGet("{id:int}/history")]
     [ProducesResponseType<IReadOnlyList<StatusHistoryDto>>(StatusCodes.Status200OK)]

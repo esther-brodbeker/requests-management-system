@@ -13,7 +13,9 @@
       @if (error.traceId) {
         <p class="trace">מזהה שגיאה: <span dir="ltr">{{ error.traceId }}</span></p>
       }
-      <button type="button" (click)="retry()">נסה שוב</button>
+      @if (error.retryable) {
+        <button type="button" (click)="retry()">נסה שוב</button>
+      }
     </div>
   }
 

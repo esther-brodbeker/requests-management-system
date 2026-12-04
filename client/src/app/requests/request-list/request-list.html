@@ -38,15 +38,25 @@
     </select>
   </label>
 
-  <label>
-    ארגון
-    <input type="text" formControlName="organizationName" maxlength="200" />
-  </label>
+  <div class="field">
+    <label for="filter-organizationName">ארגון</label>
+    <app-name-picker
+      inputId="filter-organizationName"
+      [control]="filters.controls.organizationName"
+      [names]="organizations()"
+      [maxLength]="200"
+    />
+  </div>
 
-  <label>
-    מטפל
-    <input type="text" formControlName="assignedTo" maxlength="100" />
-  </label>
+  <div class="field">
+    <label for="filter-assignedTo">מטפל</label>
+    <app-name-picker
+      inputId="filter-assignedTo"
+      [control]="filters.controls.assignedTo"
+      [names]="assignees()"
+      [maxLength]="100"
+    />
+  </div>
 
   <label>
     נוצרה מ-
@@ -59,22 +69,33 @@
   </label>
 
   <div class="filter-actions">
-    <button type="submit">סנן</button>
+    <button type="submit" [disabled]="filters.invalid">סנן</button>
     <button type="button" class="secondary" (click)="clearFilters()">נקה</button>
   </div>
+
+  @if (filters.hasError('dateRange')) {
+    <p class="filter-error" role="alert">תאריך ההתחלה מאוחר מתאריך הסיום</p>
+  }
 </form>
 
 <div class="changed-by">
   <label for="changed-by">שם המעדכן</label>
   <input
+    #changedByField
     id="changed-by"
+    [class.required]="nameRequired()"
+    [attr.aria-invalid]="nameRequired()"
     type="text"
     maxlength="100"
     autocomplete="name"
     placeholder="נדרש לעדכון סטטוס"
+    aria-describedby="changed-by-hint"
     [value]="changedBy()"
-    (input)="changedBy.set($any($event.target).value)"
+    (input)="setChangedBy($any($event.target).value)"
   />
+  @if (!changedBy().trim()) {
+    <p class="hint" id="changed-by-hint" [class.required]="nameRequired()">כדי לעדכן סטטוס של פנייה, יש למלא קודם את שם המעדכן</p>
+  }
 </div>
 
 @if (updateResult(); as result) {
@@ -115,7 +136,9 @@
     @if (error.traceId) {
       <p class="trace">מזהה שגיאה: <span dir="ltr">{{ error.traceId }}</span></p>
     }
-    <button type="button" (click)="retry()">נסה שוב</button>
+    @if (error.retryable) {
+      <button type="button" (click)="retry()">נסה שוב</button>
+    }
   </div>
 }
 
@@ -176,6 +199,7 @@
                   [changedBy]="changedBy()"
                   [saving]="savingIds().has(request.id)"
                   (save)="updateStatus(request, $event)"
+                  (nameMissing)="askForName()"
                 />
                 <button
                   type="button"

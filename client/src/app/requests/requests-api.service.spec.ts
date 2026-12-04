@@ -82,6 +82,24 @@ describe('RequestsApiService', () => {
     expect(result).toEqual(summary);
   });
 
+  it('getOrganizations calls GET /requests/organizations', () => {
+    let result: string[] | undefined;
+    service.getOrganizations().subscribe((names) => (result = names));
+
+    const req = http.expectOne('/api/requests/organizations');
+    expect(req.request.method).toBe('GET');
+    req.flush(['ברק תעשיות']);
+    expect(result).toEqual(['ברק תעשיות']);
+  });
+
+  it('getAssignees calls GET /requests/assignees', () => {
+    service.getAssignees().subscribe();
+
+    const req = http.expectOne('/api/requests/assignees');
+    expect(req.request.method).toBe('GET');
+    req.flush(['דנה']);
+  });
+
   it('getHistory calls GET /requests/{id}/history', () => {
     service.getHistory(5).subscribe();
 

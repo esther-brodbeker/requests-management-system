@@ -1,7 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, FormControl, ReactiveFormsModule } from '@angular/forms';
+import { AbstractControl, FormBuilder, FormControl, ReactiveFormsModule, ValidationErrors } from '@angular/forms';
 import {
   BehaviorSubject,
   Observable,
@@ -32,6 +32,7 @@ import {
 import { LoadError, toLoadError } from '../http-errors';
 import { RequestsApiService } from '../requests-api.service';
 import { RequestSummary } from '../request-summary/request-summary';
+import { NamePicker } from '../name-picker/name-picker';
 import { StatusEditor } from '../status-editor/status-editor';
 import { StatusHistory } from '../status-history/status-history';
 import { StatusUpdateResult, toUpdateResult, toUpdatedResult } from '../status-update';
@@ -65,9 +66,15 @@ const FIRST_DIRECTION: Record<RequestSortField, SortDirection> = {
   Title: 'Asc',
 };
 
+// The dates are yyyy-MM-dd text, so comparing them as text compares the days.
+function dateRangeValidator(group: AbstractControl): ValidationErrors | null {
+  const { createdFrom, createdTo } = group.value as { createdFrom: string; createdTo: string };
+  return createdFrom && createdTo && createdFrom > createdTo ? { dateRange: true } : null;
+}
+
 @Component({
   selector: 'app-request-list',
-  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, StatusEditor, RequestSummary, StatusHistory],
+  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, NamePicker, StatusEditor, RequestSummary, StatusHistory],
   templateUrl: './request-list.html',
   styleUrl: './request-list.css',
 })
@@ -81,13 +88,27 @@ export class RequestList {
   protected readonly pageSizes = [10, 20, 50, 100];
 
   // Applied only on submit, so typing in a text field does not send a request per character.
-  protected readonly filters = inject(FormBuilder).nonNullable.group({
-    status: '',
-    priority: '',
-    organizationName: '',
-    assignedTo: '',
-    createdFrom: '',
-    createdTo: '',
+  // A reversed date range is caught here, before any request is sent.
+  protected readonly filters = inject(FormBuilder).nonNullable.group(
+    {
+      status: '',
+      priority: '',
+      organizationName: '',
+      assignedTo: '',
+      createdFrom: '',
+      createdTo: '',
+    },
+    { validators: dateRangeValidator },
+  );
+
+  // The names suggested under the organization and assignee fields. If they cannot be loaded,
+  // the fields still work as plain text.
+  protected readonly organizations = toSignal(
+    this.api.getOrganizations().pipe(catchError(() => of<string[]>([]))),
+    { initialValue: [] },
+  );
+  protected readonly assignees = toSignal(this.api.getAssignees().pipe(catchError(() => of<string[]>([]))), {
+    initialValue: [],
   });
 
   // Free-text search in the title or the organization name. Sent while typing, after a pause.
@@ -144,6 +165,24 @@ export class RequestList {
   // Sent from the list and not from the row: the row may leave the screen before the server answers
   // (another page, filter or search), but the list stays, so the result is always shown.
   // Not cancelled by later actions: the update is a change the user made, and it must finish.
+  private readonly changedByField = viewChild.required<ElementRef<HTMLInputElement>>('changedByField');
+
+  // Set when Update was clicked without a name. The field turns red until a name is typed.
+  protected readonly nameRequired = signal(false);
+
+  // Takes the user to the updater name field, which is far from the row that was clicked.
+  protected askForName(): void {
+    this.nameRequired.set(true);
+    this.changedByField().nativeElement.focus();
+  }
+
+  protected setChangedBy(value: string): void {
+    this.changedBy.set(value);
+    if (value.trim()) {
+      this.nameRequired.set(false);
+    }
+  }
+
   protected updateStatus(request: RequestDto, status: RequestStatus): void {
     if (this.savingIds().has(request.id)) {
       return; // a second click while the first update is saving
@@ -223,6 +262,9 @@ export class RequestList {
   }
 
   protected applyFilters(changes: Partial<RequestQuery> = {}): void {
+    if (this.filters.invalid) {
+      return;
+    }
     const value = this.filters.getRawValue();
     this.update({
       ...changes,

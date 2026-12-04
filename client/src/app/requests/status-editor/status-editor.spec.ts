@@ -25,7 +25,18 @@ describe('StatusEditor', () => {
     (fixture.nativeElement as HTMLElement).querySelector<T>(selector);
   const select = () => element<HTMLSelectElement>('select')!;
   const saveButton = () => element<HTMLButtonElement>('button')!;
-  const optionLabels = () => Array.from(select().options).map((o) => o.textContent?.trim());
+  const message = () => element<HTMLElement>('.message[role="alert"]');
+  // The status options, without the "choose" placeholder.
+  const optionLabels = () =>
+    Array.from(select().options)
+      .filter((o) => o.value !== '')
+      .map((o) => o.textContent?.trim());
+
+  function choose(status: RequestStatus) {
+    select().value = status;
+    select().dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
 
   function render(value: RequestDto, changedBy = 'דנה', saving = false) {
     fixture.componentRef.setInput('request', value);
@@ -57,21 +68,53 @@ describe('StatusEditor', () => {
     expect(fixture.nativeElement.textContent).toContain('—');
   });
 
-  it('disables the button until the updater name is filled in', () => {
-    render(request(), '');
-    expect(saveButton().disabled).toBe(true);
+  it('starts with no status chosen, and a click without a choice says what is missing', () => {
+    render(request({ status: 'InProgress' }));
 
-    render(request(), '   ');
-    expect(saveButton().disabled).toBe(true);
-
-    render(request(), 'דנה');
+    expect(select().value).toBe('');
+    expect(select().selectedOptions[0].textContent?.trim()).toBe('בחרו סטטוס…');
     expect(saveButton().disabled).toBe(false);
+    expect(message()).toBeNull();
+
+    saveButton().click();
+    fixture.detectChanges();
+    expect(saved).toEqual([]);
+    expect(message()?.textContent?.trim()).toBe('יש לבחור סטטוס');
+
+    choose('Waiting');
+    expect(message()).toBeNull();
+  });
+
+  it('clears the choice and the message when the row is replaced (after a success or a 409)', () => {
+    render(request({ status: 'InProgress' }));
+    saveButton().click();
+    choose('Completed');
+
+    render(request({ status: 'Waiting', rowVersion: 'AAAAAAAAB9X=' }));
+    expect(select().value).toBe('');
+    expect(message()).toBeNull();
+  });
+
+  it('without an updater name, a click says so, asks for the name field and sends nothing', () => {
+    let nameRequests = 0;
+    fixture.componentInstance.nameMissing.subscribe(() => nameRequests++);
+    const value = request();
+    render(value, '   ');
+    choose('InProgress');
+
+    saveButton().click();
+    fixture.detectChanges();
+    expect(saved).toEqual([]);
+    expect(nameRequests).toBe(1);
+    expect(message()?.textContent?.trim()).toBe('יש למלא קודם שם מעדכן');
+
+    render(value, 'דנה');
+    expect(message()).toBeNull();
   });
 
   it('reports the chosen status when the button is clicked', () => {
     render(request({ status: 'InProgress' }));
-    select().value = 'Completed';
-    select().dispatchEvent(new Event('change'));
+    choose('Completed');
     saveButton().click();
 
     expect(saved).toEqual(['Completed']);

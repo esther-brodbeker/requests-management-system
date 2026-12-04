@@ -2,18 +2,22 @@
   <div class="editor">
     <select
       [attr.aria-label]="'סטטוס חדש לפנייה ' + request().id"
-      [value]="selected()"
+      [attr.aria-describedby]="message() ? 'status-message-' + request().id : null"
       [disabled]="saving()"
       (change)="selected.set($any($event.target).value)"
     >
+      <option value="" disabled [selected]="!selected()">בחרו סטטוס…</option>
       @for (status of options(); track status) {
         <option [value]="status" [selected]="status === selected()">{{ statusLabels[status] }}</option>
       }
     </select>
-    <button type="button" [disabled]="!canSave()" (click)="submit()">
+    <button type="button" [disabled]="saving()" (click)="submit()">
       {{ saving() ? 'שומר…' : 'עדכן' }}
     </button>
   </div>
+  @if (message(); as text) {
+    <p class="message" role="alert" [id]="'status-message-' + request().id">{{ text }}</p>
+  }
 } @else {
   <span class="none" aria-label="אין מעבר אפשרי">—</span>
 }

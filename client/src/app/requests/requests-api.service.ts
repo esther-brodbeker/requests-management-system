@@ -29,6 +29,16 @@ export class RequestsApiService {
     return this.http.get<RequestSummary>(`${this.baseUrl}/summary`);
   }
 
+  // The organization names, sorted, for the organization filter.
+  getOrganizations(): Observable<string[]> {
+    return this.http.get<string[]>(`${this.baseUrl}/organizations`);
+  }
+
+  // The assignee names, sorted, for the assignee filter.
+  getAssignees(): Observable<string[]> {
+    return this.http.get<string[]>(`${this.baseUrl}/assignees`);
+  }
+
   getHistory(id: number): Observable<StatusHistoryEntry[]> {
     return this.http.get<StatusHistoryEntry[]>(`${this.baseUrl}/${id}/history`);
   }

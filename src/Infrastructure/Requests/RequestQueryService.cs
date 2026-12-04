@@ -54,8 +54,27 @@ public class RequestQueryService(AppDbContext dbContext, RequestSummaryCache sum
         return RequestSummaryDto.Create(statusCounts, priorityCounts);
     }
 
+    // DISTINCT over IX_Requests_OrganizationName: the index is already sorted by name, so SQL Server
+    // reads it once in order and returns only the distinct names (500 in the seed data).
+    public async Task<IReadOnlyList<string>> GetOrganizationsAsync(CancellationToken cancellationToken) =>
+        await dbContext.Requests
+            .Select(r => r.OrganizationName)
+            .Distinct()
+            .OrderBy(name => name)
+            .ToListAsync(cancellationToken);
+
+    // DISTINCT over IX_Requests_AssignedTo_Status, which starts with AssignedTo (25 names in the seed data).
+    // Unassigned requests are left out.
+    public async Task<IReadOnlyList<string>> GetAssigneesAsync(CancellationToken cancellationToken) =>
+        await dbContext.Requests
+            .Where(r => r.AssignedTo != null)
+            .Select(r => r.AssignedTo!)
+            .Distinct()
+            .OrderBy(name => name)
+            .ToListAsync(cancellationToken);
+
     // Two queries: the existence check tells 404 apart from a request with no changes yet.
-    // The history query is served by IX_StatusHistory_RequestId_ChangedAt, already in order.
+    // The history query is served by IX_StatusHistory_RequestId_ChangedAt, read backwards for newest first.
     public async Task<IReadOnlyList<StatusHistoryDto>?> GetHistoryAsync(int id, CancellationToken cancellationToken)
     {
         if (!await dbContext.Requests.AnyAsync(r => r.Id == id, cancellationToken))
@@ -66,8 +85,8 @@ public class RequestQueryService(AppDbContext dbContext, RequestSummaryCache sum
         return await dbContext.StatusHistory
             .AsNoTracking()
             .Where(h => h.RequestId == id)
-            .OrderBy(h => h.ChangedAt)
-            .ThenBy(h => h.Id)
+            .OrderByDescending(h => h.ChangedAt)
+            .ThenByDescending(h => h.Id)
             .Select(StatusHistoryDto.FromEntity)
             .ToListAsync(cancellationToken);
     }

@@ -1,0 +1,34 @@
+<div class="picker">
+  <input
+    type="text"
+    role="combobox"
+    aria-autocomplete="list"
+    autocomplete="off"
+    [id]="inputId()"
+    [formControl]="control()"
+    [attr.maxlength]="maxLength()"
+    [attr.aria-expanded]="open()"
+    [attr.aria-controls]="listId()"
+    [attr.aria-activedescendant]="activeId()"
+    (focus)="show()"
+    (input)="show()"
+    (blur)="close()"
+    (keydown)="onKeydown($event)"
+  />
+  @if (open() && matches().length) {
+    <!-- mousedown is cancelled so the field keeps focus and the click picks the name. -->
+    <ul class="names" role="listbox" [id]="listId()" (mousedown)="$event.preventDefault()">
+      @for (name of matches(); track name; let i = $index) {
+        <li
+          role="option"
+          [id]="listId() + '-' + i"
+          [class.active]="i === activeIndex()"
+          [attr.aria-selected]="i === activeIndex()"
+          (click)="pick(name)"
+        >
+          {{ name }}
+        </li>
+      }
+    </ul>
+  }
+</div>

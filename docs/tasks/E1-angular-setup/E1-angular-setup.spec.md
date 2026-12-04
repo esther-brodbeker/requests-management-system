@@ -20,6 +20,8 @@
 |---|---|---|
 | `getRequests(query)` | `GET /requests?page&pageSize&status&priority&organizationName&assignedTo&createdFrom&createdTo&search&sortBy&sortDirection` | `PagedResult<RequestDto>` |
 | `getSummary()` | `GET /requests/summary` | `RequestSummary` |
+| `getOrganizations()` | `GET /requests/organizations` | `string[]` |
+| `getAssignees()` | `GET /requests/assignees` | `string[]` |
 | `getHistory(id)` | `GET /requests/{id}/history` | `StatusHistoryEntry[]` |
 | `updateStatus(id, body)` | `PATCH /requests/{id}/status` | `RequestDto` |
 | `bulkUpdateStatus(body)` | `POST /requests/bulk-status` | `BulkUpdateStatusResponse` |
