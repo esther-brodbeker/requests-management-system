@@ -17,9 +17,17 @@ public class RequestQueryService(AppDbContext dbContext, RequestSummaryCache sum
 
         var totalCount = await query.CountAsync(cancellationToken);
 
-        var items = await ApplySorting(query, parameters.SortBy, parameters.SortDirection)
+        // Two steps in one SQL query: the subquery finds the Ids of the page, and only those rows are loaded.
+        // Sorting only Ids lets SQL Server use the index order, or sort narrow rows. Sorting the full rows
+        // needed about 80MB of memory for a deep page, and concurrent deep pages waited for it until they timed out.
+        var pageIds = ApplySorting(query, parameters.SortBy, parameters.SortDirection)
             .Skip((parameters.Page - 1) * parameters.PageSize)
             .Take(parameters.PageSize)
+            .Select(r => r.Id);
+
+        var items = await ApplySorting(
+                dbContext.Requests.AsNoTracking().Where(r => pageIds.Contains(r.Id)),
+                parameters.SortBy, parameters.SortDirection)
             .Select(RequestMappings.ToDto)
             .ToListAsync(cancellationToken);
 

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Api.ErrorHandling;
 using Infrastructure;
 using Infrastructure.Persistence.Seeding;
 using Microsoft.AspNetCore.HttpLogging;
@@ -15,6 +16,9 @@ builder.Services.AddInfrastructure(connectionString);
 
 // Every error response is ProblemDetails (RFC 9457) with a traceId.
 builder.Services.AddProblemDetails();
+
+// A request cancelled by the client returns 499 and is not logged as an error, whatever exception the cancellation caused.
+builder.Services.AddExceptionHandler<ClientCancelledExceptionHandler>();
 
 builder.Services.AddControllers(options =>
         // Every required parameter and property is marked [Required] explicitly.
@@ -62,7 +66,7 @@ app.UseHttpLogging();
 
 // An unhandled exception returns a general 500 ProblemDetails in every environment: the exception
 // is logged on the server with the traceId and never sent to the client.
-// A request cancelled by the client is not logged as an error.
+// A request cancelled by the client is not logged as an error (ClientCancelledExceptionHandler).
 app.UseExceptionHandler();
 
 // Adds a ProblemDetails body to error responses that have none, such as 404 for an unknown route and 405.
