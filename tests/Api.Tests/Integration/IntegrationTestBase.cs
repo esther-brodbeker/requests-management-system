@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Domain.Entities;
@@ -68,6 +69,20 @@ public abstract class IntegrationTestBase(ApiFactory factory) : IAsyncLifetime
         dbContext.Requests.AddRange(requests);
         await dbContext.SaveChangesAsync();
         return [.. requests];
+    }
+
+    // PATCH /requests/{id}/status with the RowVersion the client holds.
+    protected Task<HttpResponseMessage> PatchStatusAsync(
+        int id, RequestStatus status, byte[] rowVersion, string changedBy = "בודקת") =>
+        Client.PatchAsJsonAsync($"/requests/{id}/status",
+            new { status, rowVersion = Convert.ToBase64String(rowVersion), changedBy }, Json);
+
+    // Reads a response body, failing the test with the body text if it is not the expected JSON.
+    protected static async Task<T> ReadAsync<T>(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        return JsonSerializer.Deserialize<T>(body, Json)
+            ?? throw new InvalidOperationException($"Unexpected response body: {body}");
     }
 
     // Reads what is saved in the database, to check what an API call changed.

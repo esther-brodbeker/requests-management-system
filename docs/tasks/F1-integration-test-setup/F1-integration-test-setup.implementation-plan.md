@@ -9,7 +9,7 @@
 | Tests | `Integration/ApiFactory.cs` (חדש) | מריץ את ה-API בזיכרון מול בסיס הנתונים של הבדיקות. יוצר אותו בתחילת הריצה ומוחק בסופה |
 | Tests | `Integration/IntegrationTestCollection.cs` (חדש) | אוסף xUnit אחד: Factory משותף, ובדיקות שרצות בזו אחר זו |
 | Tests | `Integration/IntegrationTestBase.cs` (חדש) | איפוס הנתונים לפני כל בדיקה, הוספת פניות, וקריאה מבסיס הנתונים |
-| Tests | `Integration/InfrastructureSmokeTests.cs` (חדש) | בדיקה אחת שמוכיחה שהתשתית עובדת |
+| Tests | בדיקה ראשונה מול התשתית | שליפה של פניות שנשמרו ב-SQL Server. בדיקות התרחישים של F2 (`RequestQueryTests` ואחרות) מכסות אותה |
 
 קוד ה-API לא משתנה. ב-.NET 10 המחלקה `Program` שנוצרת מ-`Program.cs` כבר נגישה לבדיקות, בלי `public partial class Program`.
 
