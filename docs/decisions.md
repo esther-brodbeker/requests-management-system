@@ -283,3 +283,18 @@
 - **גרפים:** דורשים ספרייה נוספת, ושבעה מספרים נקראים בבירור גם בלעדיהם.
 
 פירוט: [E5](tasks/E5-summary-history/E5-summary-history.implementation-plan.md).
+
+## 20. בדיקות Integration מול SQL Server אמיתי
+**החלטה:** בדיקות ה-Integration מריצות את ה-API כולו בזיכרון (`WebApplicationFactory`) מול בסיס נתונים נפרד ב-LocalDB. הוא נוצר מה-Migrations בתחילת הריצה ונמחק בסופה, והנתונים מתאפסים לפני כל בדיקה.
+
+**נימוקים:**
+- מה שצריך לבדוק קורה בבסיס הנתונים: ה-`RowVersion` ש-SQL Server מעדכן, הטרנזקציה של העדכון וההיסטוריה, ותרגום השאילתות ל-SQL. בדיקה מול מנוע אחר לא מוכיחה אותם.
+- בסיס נתונים נפרד מגן על 100,000 הפניות של הפיתוח, ובדיקה שיוצרת רק את הנתונים שלה יודעת מראש מה התוצאה הנכונה.
+- הבקשות עוברות את כל ה-Pipeline, כולל Validation וטיפול בשגיאות, בלי פורט ובלי להפעיל שרת נפרד.
+
+**חלופות שנשקלו:**
+- **EF Core InMemory:** לא מנהל `RowVersion` ולא טרנזקציות, ולכן בדיקת Concurrency עליו לא מוכיחה דבר.
+- **SQLite:** מנוע אחר, עם תרגום SQL אחר.
+- **Testcontainers (SQL Server ב-Docker):** מתאים ל-CI, אבל מחייב Docker אצל כל מי שמריץ. מחרוזת החיבור ניתנת להחלפה במשתנה הסביבה `REQUESTS_TEST_CONNECTION`, כך שאפשר לעבור אליו בלי לשנות קוד.
+
+פירוט: [F1](tasks/F1-integration-test-setup/F1-integration-test-setup.implementation-plan.md).
