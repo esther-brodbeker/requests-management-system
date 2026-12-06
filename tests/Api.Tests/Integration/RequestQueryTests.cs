@@ -58,6 +58,20 @@ public sealed class RequestQueryTests(ApiFactory factory) : IntegrationTestBase(
         Assert.Equal(["קוד a_b"], await SearchAsync("a_b"));
     }
 
+    // The search compares binary for speed, so letter case is handled by lowering both sides.
+    [Fact]
+    public async Task Search_ignores_english_letter_case()
+    {
+        await AddRequestsAsync(
+            NewRequest(title: "Invoice ABC", organizationName: "בדיקה"),
+            NewRequest(title: "בירור", organizationName: "Acme Ltd"),
+            NewRequest(title: "פנייה אחרת"));
+
+        Assert.Equal(["Invoice ABC"], await SearchAsync("abc"));
+        Assert.Equal(["Invoice ABC"], await SearchAsync("INVOICE"));
+        Assert.Equal(["בירור"], await SearchAsync("aCME"));
+    }
+
     [Theory]
     [InlineData("pageSize=500", "PageSize")]
     [InlineData("createdFrom=2026-12-01&createdTo=2026-11-01", "CreatedFrom")]

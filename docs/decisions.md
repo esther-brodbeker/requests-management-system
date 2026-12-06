@@ -298,3 +298,22 @@
 - **Testcontainers (SQL Server ב-Docker):** מתאים ל-CI, אבל מחייב Docker אצל כל מי שמריץ. מחרוזת החיבור ניתנת להחלפה במשתנה הסביבה `REQUESTS_TEST_CONNECTION`, כך שאפשר לעבור אליו בלי לשנות קוד.
 
 פירוט: [F1](tasks/F1-integration-test-setup/F1-integration-test-setup.implementation-plan.md).
+
+## 21. חיפוש טקסטואלי: השוואה בינארית על אותיות קטנות
+**החלטה:** החיפוש ב-Title וב-OrganizationName משווה `LOWER(עמודה) COLLATE Latin1_General_100_BIN2` מול מחרוזת חיפוש באותיות קטנות. ה-Collation משתנה רק בשאילתת החיפוש, ולא בעמודות.
+
+**נימוקים:**
+- החיפוש היה הפעולה האיטית ביותר ב-API (כ-500ms, ועד 1.4 שניות כשאין תוצאות). `LIKE '%...%'` לא יכול להשתמש באינדקס ובודק כל שורה, והזמן הלך כמעט כולו על השוואת התווים לפי ה-Collation של בסיס הנתונים.
+- השוואה בינארית מהירה פי 5–6 במדידה. ה-Plan ומספר הקריאות זהים, והתוצאות זהות.
+- `LOWER` משני הצדדים שומר על חיפוש שלא תלוי באותיות גדולות וקטנות באנגלית. בעברית אין הבדל כזה.
+- אין שינוי סכמה ואין חבילה: `EF.Functions.Collate` ו-`ToLower` נתמכים ב-EF Core, והחיפוש נשאר פרמטר עם ESCAPE.
+
+**חלופות שנשקלו:**
+- **`BIN2` בלי `LOWER`:** מהיר באותה מידה, אבל "abc" לא היה מוצא "ABC".
+- **שינוי ה-Collation של העמודות:** מחייב Migration, ומשנה גם מיון והשוואות אחרות.
+- **אינדקס על Title ו-OrganizationName:** `LIKE` עם `%` בהתחלה סורק בכל מקרה, והעלות היא בהשוואה ולא בקריאת הדפים.
+- **Full-Text Search:** לא זמין ב-LocalDB, ומוצא מילים או תחילת מילה, ולא טקסט באמצע מילה.
+
+**מגבלה:** `LOWER` של SQL Server ו-`ToLowerInvariant` של .NET יכולים להיות שונים באותיות מיוחדות נדירות (למשל `İ` טורקית). בנתוני המערכת, עברית ואנגלית, אין הבדל.
+
+פירוט ומדידות: [performance/README.md](performance/README.md#bottleneck-ושיפור-החיפוש-הטקסטואלי), [F4](tasks/F4-search-bottleneck/F4-search-bottleneck.implementation-plan.md).

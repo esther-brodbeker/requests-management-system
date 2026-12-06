@@ -10,6 +10,9 @@ namespace Infrastructure.Requests;
 // Only the requested page, projected to DTOs, is loaded into memory.
 public class RequestQueryService(AppDbContext dbContext, RequestSummaryCache summaryCache) : IRequestQueryService
 {
+    // Compares characters by their code, used by the text search.
+    private const string BinaryCollation = "Latin1_General_100_BIN2";
+
     public async Task<PagedResult<RequestDto>> GetRequestsAsync(
         RequestQueryParameters parameters, CancellationToken cancellationToken)
     {
@@ -119,10 +122,15 @@ public class RequestQueryService(AppDbContext dbContext, RequestSummaryCache sum
 
         // Free-text search in Title or OrganizationName. Contains becomes LIKE '%...%' with ESCAPE,
         // so %, _ and [ in the input are matched as plain characters. The input is sent as a parameter.
+        // A text in the middle of a value cannot use an index, so every row is compared. A binary compare
+        // is about 5 times faster than the database collation; LOWER on both sides keeps English
+        // case-insensitive. The collation changes only here, not in the columns (docs/performance).
         if (!string.IsNullOrWhiteSpace(parameters.Search))
         {
-            var search = parameters.Search.Trim();
-            query = query.Where(r => r.Title.Contains(search) || r.OrganizationName.Contains(search));
+            var search = parameters.Search.Trim().ToLowerInvariant();
+            query = query.Where(r =>
+                EF.Functions.Collate(r.Title.ToLower(), BinaryCollation).Contains(search) ||
+                EF.Functions.Collate(r.OrganizationName.ToLower(), BinaryCollation).Contains(search));
         }
 
         // The date range is inclusive on both ends.
