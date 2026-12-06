@@ -6,6 +6,12 @@
 - **Frontend:** Angular 22.
 - כל הסינון, המיון, הדפדוף והחיפוש נעשים בבסיס הנתונים, ולשרת חוזר רק הדף המבוקש.
 
+**מה לקרוא ובאיזה סדר:**
+1. [הרצה מאפס](#הרצה-מאפס) והרצת הבדיקות, כדי לראות את המערכת עובדת.
+2. [החלטות טכנולוגיות](#החלטות-טכנולוגיות) ו[מגבלה ידועה ושיפור אפשרי](#מגבלה-ידועה-ושיפור-אפשרי).
+3. הפרקים לפי נושא: שליפת נתונים, אינדקסים, Concurrency, Bulk ו-Cache.
+4. [docs/tasks/](docs/tasks/) הוא תיעוד לפי משימה (אפיון, תוכנית מימוש ותוצאות בדיקה). אין חובה לקרוא אותו, והוא משמש לעיון בלבד.
+
 ## דרישות מוקדמות
 | רכיב | גרסה | הערה |
 |---|---|---|
@@ -54,6 +60,23 @@ npm start
 ```powershell
 $env:ConnectionStrings__DefaultConnection = "Server=<server>;Database=RequestsManagement;Trusted_Connection=True;TrustServerCertificate=True"
 ```
+
+**ב-Mac או Linux (או בלי LocalDB):** אפשר להרים SQL Server בקונטיינר Docker, ולהגדיר מחרוזת חיבור עם משתמש וסיסמה. הסיסמה היא לבחירתכם (נדרשת סיסמה חזקה), ואינה נשמרת במאגר:
+```powershell
+docker run -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=<סיסמה>" -p 1433:1433 -d mcr.microsoft.com/mssql/server:2022-latest
+$env:ConnectionStrings__DefaultConnection = "Server=localhost,1433;Database=RequestsManagement;User Id=sa;Password=<סיסמה>;TrustServerCertificate=True"
+$env:REQUESTS_TEST_CONNECTION = "Server=localhost,1433;Database=RequestsManagement_Tests;User Id=sa;Password=<סיסמה>;TrustServerCertificate=True"
+```
+אחרי זה ממשיכים בשלבים 1 ו-2, ו-`dotnet test` רץ מול אותו שרת. ב-Linux ובמק מחליפים את `$env:NAME = "..."` ב-`export NAME="..."`.
+
+### איפוס ויצירה מחדש של הנתונים
+כדי למחוק את בסיס הנתונים וליצור אותו מחדש עם אותם 100,000 פניות (באותו חלון שבו הוגדר משתנה הסביבה, אם הגדרתם):
+```powershell
+dotnet tool restore
+dotnet ef database drop --project src/Api --force
+dotnet run --project src/Api -- --seed
+```
+`dotnet tool restore` מתקין את `dotnet-ef` בגרסה שב-[dotnet-tools.json](dotnet-tools.json), ונדרש רק בפעם הראשונה.
 
 ## הרצת הבדיקות
 **Backend** (בדיקות יחידה ובדיקות Integration):
@@ -368,6 +391,8 @@ RequestsManagement.sln
 ### מגבלות ושיפורים נוספים
 - **`changedBy` נשלח מהלקוח:** אין במערכת הזדהות, ולכן השם שנשמר בהיסטוריה הוא השם שהמשתמש הקליד. במערכת עם הזדהות הוא יילקח מהמשתמש המחובר (החלטה 10).
 - **ה-Cache בזיכרון של כל מופע שרת:** עם כמה מופעים, סיכום יכול להיות ישן עד דקה. ההתאמה מתוארת בפרק Cache ו-Invalidation.
+- **מיון לפי `Title` ולפי `Priority` לא נמדד:** מדדי הביצועים נעשו על מיון לפי `CreatedAt`, שהוא ברירת המחדל וכיסוי האינדקסים שלו מתועד. מיון לפי השדות האחרים נתמך ובדוק פונקציונלית, אך זמנו לא נמדד.
+- **Bulk קיים ב-API בלבד:** ה-Angular מעדכן סטטוס לפנייה אחת. הדרישה הייתה ל-Endpoint, ולכן לא נוסף לו מסך.
 - **רשימות השמות להצעות בסינון** נשלפות בכל טעינה של המסך. הן משתנות רק כשנוספים נתונים, ולכן אפשר לשמור גם אותן ב-Cache.
 
 ## שימוש בכלי AI
