@@ -128,6 +128,168 @@ RequestsManagement.sln
 - בסביבת Development, תיאור ה-OpenAPI זמין ב-[http://localhost:5026/openapi/v1.json](http://localhost:5026/openapi/v1.json).
 - הקובץ [src/Api/Api.http](src/Api/Api.http) מכיל קריאות לדוגמה שאפשר להריץ מ-Visual Studio או מ-VS Code.
 
+## שליפת נתונים בלי טעינה לזיכרון
+כל הסינון, החיפוש, המיון והדפדוף נעשים ב-SQL Server. לשרת ה-API חוזר רק הדף המבוקש, ולדפדפן רק אותו.
+
+- **השאילתה נבנית כ-`IQueryable`:** כל מסנן מוסיף תנאי `WHERE`, והמיון והדפדוף מתורגמים ל-`ORDER BY` ו-`OFFSET ... FETCH`. שום חלק לא מבוצע בזיכרון ([RequestQueryService.cs](src/Infrastructure/Requests/RequestQueryService.cs)).
+- **הספירה הכוללת** נעשית ב-`COUNT` בבסיס הנתונים, בשאילתה נפרדת עם אותם מסננים.
+- **הדף נטען בשני שלבים, בשאילתה אחת:** תת-שאילתה ממיינת רק את המזהים ובוחרת את מזהי הדף, ורק השורות האלה נטענות. מיון של שורות מלאות בדף עמוק דרש כ-80MB זיכרון ב-SQL Server, ועכשיו העמוד האחרון מתוך 5,000 דורש כ-1MB.
+- **רק השדות הנדרשים:** השאילתה ממירה ישירות ל-DTO (`Select`), בלי `Include` ובלי מעקב שינויים (`AsNoTracking`).
+- **גודל הדף מוגבל:** ברירת המחדל היא 20, והמקסימום 100. ערך גדול יותר מחזיר `400`.
+- **הסיכום** מחושב ב-`GROUP BY`, ולזיכרון נטענות רק 7 שורות ספירה (4 סטטוסים, 3 עדיפויות).
+- **רשימות השמות** להצעות בסינון נשלפות ב-`DISTINCT` על האינדקס: 500 ארגונים ו-25 מטפלים, ולא 100,000 שורות.
+- **ההיסטוריה** נשלפת לפנייה אחת בלבד, ורק כשהמשתמש פותח אותה.
+
+החלטות 4, 5 ו-6 ב-[decisions.md](docs/decisions.md). בדיקות: [RequestQueryTests.cs](tests/Api.Tests/Integration/RequestQueryTests.cs).
+
+## בסיס הנתונים והאינדקסים
+**SQL Server**, כי המודל יחסי (פניות והיסטוריית שינויים), `rowversion` מובנה מספק בקרת Concurrency שנאכפת בבסיס הנתונים, טרנזקציה שומרת עדכון ורשומת Audit יחד, ו-Execution Plan זמין לבדיקת הביצועים (החלטה 1).
+
+כל אינדקס נוסף בגלל תרחיש מסוים, ונמדד עם Execution Plan לפני ואחרי על 100,000 הפניות:
+
+| תרחיש | אינדקס | logical reads לפני → אחרי |
+|---|---|---|
+| ספירת הפניות לפי סטטוס, בכל רשימה מסוננת | `IX_Requests_Status_CreatedAt` | 707 → 38 |
+| מיון ברירת המחדל (מהחדש לישן) וטווח תאריכים | `IX_Requests_CreatedAt` | טווח: 534 → 74 |
+| סינון לפי ארגון, ורשימת שמות הארגונים | `IX_Requests_OrganizationName` | 3,682 → 669 |
+| סינון לפי מטפל, עם סטטוס או בלעדיו, ורשימת שמות המטפלים | `IX_Requests_AssignedTo_Status` | 3,682 → 135 |
+| היסטוריית פנייה, מהחדש לישן | `IX_StatusHistory_RequestId_ChangedAt` | 1,459 → 15 |
+
+- **החיפוש הטקסטואלי** מחפש טקסט בכל מקום בשדה (`LIKE '%...%'`), ולכן אינדקס רגיל לא עוזר לו. זו הפעולה האיטית ביותר במערכת. ההשוואה נעשית בהשוואה בינארית על אותיות קטנות, שמהירה בערך פי 5 מה-Collation של בסיס הנתונים (החלטה 21).
+- כל אינדקס מאט כל כתיבה, ולכן אין אינדקסים מעבר לתרחישים שנמדדו.
+
+הפירוט: [database-design.md](docs/database-design.md#אינדקסים) והמדידות, כולל ה-Plans: [performance/README.md](docs/performance/README.md).
+
+## Concurrency: עדכון סטטוס
+המטרה: כששני משתמשים מעדכנים את אותה פנייה, רק אחד מצליח, והשני מקבל `409` במקום לדרוס את השינוי (Lost Update).
+
+1. כל פנייה ב-API כוללת `rowVersion`. SQL Server משנה אותו בכל עדכון של השורה.
+2. הלקוח שולח בעדכון את ה-`rowVersion` שקיבל, יחד עם הסטטוס החדש ושם המעדכן.
+3. השרת טוען את הפנייה ומשווה. אם ה-`rowVersion` שונה, מישהו עדכן אותה בינתיים, והתשובה היא `409`.
+4. גם אם שתי בקשות עוברות את ההשוואה באותו רגע, EF Core מוסיף לפקודה `WHERE RowVersion = @original`. רק ה-`UPDATE` הראשון מוצא את השורה, והשני מקבל `409`. ההגנה נאכפת בבסיס הנתונים, ולא רק בקוד או בממשק.
+5. הסטטוס, `UpdatedAt` ורשומת ההיסטוריה נשמרים בטרנזקציה אחת. עדכון שנכשל לא משאיר רשומת היסטוריה.
+
+| מצב | תשובה |
+|---|---|
+| העדכון נשמר | `200` עם הפנייה המעודכנת, כולל `rowVersion` ו-`updatedAt` חדשים |
+| `rowVersion` ישן | `409` עם הפנייה כפי שהיא עכשיו (`currentRequest`) |
+| הפנייה לא קיימת | `404` |
+| מעבר סטטוס לא מותר | `400` עם `currentStatus` ו-`allowedStatuses` |
+| קלט לא תקין | `400` עם השדה השגוי |
+
+דוגמה: אותו עדכון נשלח פעמיים עם אותו `rowVersion`. הראשון הצליח, והשני קיבל:
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+  "title": "The request was changed by someone else.",
+  "status": 409,
+  "detail": "Review the current request and try again.",
+  "traceId": "00-e8f124156841a38a4b5c3dabb2104fa7-4c267417729e3c92-00",
+  "currentRequest": {
+    "id": 8,
+    "title": "בקשה לעדכון דוח חודשי",
+    "organizationName": "מעיין מחשוב",
+    "status": "InProgress",
+    "priority": "Medium",
+    "assignedTo": null,
+    "createdAt": "2026-06-12T07:37:35Z",
+    "updatedAt": "2026-12-06T00:36:59.0299595Z",
+    "rowVersion": "AAAAAAAG3dE="
+  }
+}
+```
+
+**ב-Angular:** השורה מקבלת את `currentRequest` ומודגשת, ומוצגת הודעה שמבקשת לבחור שוב. אין שליחה חוזרת אוטומטית, כי רק המשתמש יכול להחליט אם השינוי שלו עדיין נכון.
+
+החלטות 8, 9, 10 ו-18 ב-[decisions.md](docs/decisions.md). בדיקות: [StatusUpdateTests.cs](tests/Api.Tests/Integration/StatusUpdateTests.cs), כולל שני עדכונים מקבילים עם אותו `rowVersion`.
+
+## עדכון Bulk
+`POST /requests/bulk-status` מעביר עד 100 פניות לאותו סטטוס.
+
+**Partial Success:** כל פנייה מקבלת תוצאה משלה, ופנייה שנכשלה לא מבטלת את האחרות. Conflict הוא מצב צפוי במערכת עם כמה משתמשים, ובגישת All-or-Nothing פנייה אחת שהשתנתה הייתה מכשילה 99 פניות תקינות. הלקוח יודע בדיוק אילו פניות נכשלו ולמה, ויכול לנסות שוב רק אותן (החלטה 2).
+
+- **בדיקת הבקשה כולה קודם:** רשימה ריקה, יותר מ-100 פניות, מזהה כפול או `rowVersion` לא תקין מחזירים `400`, ואף פנייה לא מתעדכנת.
+- **כל פנייה נבדקת בדיוק כמו בעדכון בודד,** באותו סדר: קיימת, `rowVersion` עדכני, ומעבר מותר.
+- **שמירה אחת:** כל הפניות שעברו את הבדיקה נשמרות ב-`SaveChanges` אחד, בטרנזקציה אחת. אם משתמש אחר עדכן חלק מהן בין הטעינה לשמירה, שאילתה אחת מוצאת את כולן, הן מסומנות `Conflict` ויוצאות מהשמירה, והשאר נשמרות שוב (החלטה 11).
+- **התשובה תמיד `200`,** עם `succeeded`, `failed` ותוצאה לכל פנייה, בסדר שבו נשלחו.
+
+| `outcome` | משמעות | שדות נוספים |
+|---|---|---|
+| `Updated` | נשמרה | `request`: הפנייה המעודכנת |
+| `NotFound` | לא קיימת | – |
+| `Conflict` | השתנתה מאז שהלקוח קרא אותה | `request`: הפנייה כפי שהיא עכשיו |
+| `InvalidTransition` | המעבר לא מותר מהסטטוס הנוכחי | `currentStatus`, `allowedStatuses` |
+
+דוגמה: ארבע פניות ל-`InProgress`. פנייה תקינה, מזהה שלא קיים, פנייה עם `rowVersion` ישן ופנייה שכבר `Completed`:
+```json
+{
+  "succeeded": 1,
+  "failed": 3,
+  "results": [
+    {
+      "id": 20,
+      "outcome": "Updated",
+      "request": {
+        "id": 20,
+        "title": "בירור בנושא היקף משרה",
+        "organizationName": "זית חינוך",
+        "status": "InProgress",
+        "priority": "Low",
+        "assignedTo": "שרה גולדברג",
+        "createdAt": "2024-12-25T09:00:19Z",
+        "updatedAt": "2026-12-06T00:37:00.0000047Z",
+        "rowVersion": "AAAAAAAG3dI="
+      }
+    },
+    { "id": 999999, "outcome": "NotFound" },
+    {
+      "id": 8,
+      "outcome": "Conflict",
+      "request": {
+        "id": 8,
+        "title": "בקשה לעדכון דוח חודשי",
+        "organizationName": "מעיין מחשוב",
+        "status": "InProgress",
+        "priority": "Medium",
+        "assignedTo": null,
+        "createdAt": "2026-06-12T07:37:35Z",
+        "updatedAt": "2026-12-06T00:36:59.0299595Z",
+        "rowVersion": "AAAAAAAG3dE="
+      }
+    },
+    { "id": 1, "outcome": "InvalidTransition", "currentStatus": "Completed", "allowedStatuses": [] }
+  ]
+}
+```
+
+החלטות 2 ו-11 ב-[decisions.md](docs/decisions.md). בדיקות: [BulkStatusUpdateTests.cs](tests/Api.Tests/Integration/BulkStatusUpdateTests.cs).
+
+## Cache ו-Invalidation
+**מה נשמר:** הסיכום של `GET /requests/summary` (ספירה לפי סטטוס ולפי עדיפות), ב-`IMemoryCache` של השרת ([RequestSummaryCache.cs](src/Infrastructure/Requests/RequestSummaryCache.cs)).
+
+**למה הסיכום:**
+- זו הקריאה הכבדה ביותר ביחס לתוצאה: שתי שאילתות `GROUP BY` על כל 100,000 הפניות, בכל טעינה של המסך.
+- התוצאה זהה לכל המשתמשים, ומשתנה רק כשסטטוס משתנה. לכן יש מפתח אחד קבוע, וה-Invalidation פשוט ואמין.
+
+**Expiration:** Absolute Expiration של 60 שניות. זו רשת ביטחון לשינויים שלא עוברים דרך ה-API של השרת הזה, כמו Seed מחדש או מופע שרת אחר.
+
+**Invalidation:**
+- כל עדכון סטטוס שנשמר, בודד או Bulk, מוחק את הסיכום מה-Cache מיד אחרי השמירה. הבקשה הבאה מחשבת אותו מחדש. ב-Bulk יש מחיקה אחת לכל הבקשה, ורק אם לפחות פנייה אחת נשמרה.
+- **סיכום שחושב בזמן עדכון לא נשמר:** לפני החישוב נלקח Token, והעדכון מבטל אותו. כך תוצאה שהתחילה לפני העדכון והסתיימה אחריו לא נכנסת ל-Cache.
+- נבדק: הסיכום משתנה מיד אחרי עדכון, בלי להמתין ל-Expiration.
+
+**מה לא נשמר ב-Cache, ולמה:**
+- **רשימת הפניות:** לכל שילוב של מסננים, חיפוש, מיון ועמוד יש מפתח אחר, ועדכון אחד משפיע על הרבה מהם. ה-Invalidation היה מסובך, והרשימה כבר נעזרת באינדקסים ומחזירה דף אחד.
+- **היסטוריה:** נשלפת לפנייה אחת דרך האינדקס, ב-18 logical reads בסך הכול.
+
+**כמה מופעי שרת (Scale-out):** לכל מופע יש Cache משלו בזיכרון, ועדכון מבטל רק את ה-Cache של המופע שטיפל בו. מופע אחר יכול להחזיר סיכום ישן עד דקה. ההתאמה הנדרשת:
+- **Cache משותף**, למשל Redis דרך `HybridCache`, כך שכל המופעים קוראים ומבטלים את אותו ערך.
+- או **שידור ה-Invalidation** לכל המופעים, למשל ב-Redis Pub/Sub.
+
+השינוי נעשה רק ב-`RequestSummaryCache`, כי השירותים לא מכירים את פרטי ה-Cache.
+
+החלטות 14 ו-19 ב-[decisions.md](docs/decisions.md). בדיקה: [SummaryCacheTests.cs](tests/Api.Tests/Integration/SummaryCacheTests.cs).
+
 ## הערות הרצה
 - **`/api` קיים רק בסביבת הפיתוח:** ה-Angular פונה ל-`/api`, ו-[proxy.conf.json](client/proxy.conf.json) של `ng serve` מעביר את הבקשות ל-`http://localhost:5026` ומסיר את הקידומת. בהתקנה אמיתית, שרת ה-Web שמגיש את ה-Angular צריך להעביר את `/api` ל-API באותו אופן.
 - **פרופיל `http`:** ה-API כולל `UseHttpsRedirection`. בפרופיל `http` אין פורט HTTPS, ולכן בהפעלה מופיעה אזהרה `Failed to determine the https port for redirect`, והבקשות נענות ב-HTTP כרגיל. הפרופיל `https` מאזין גם ב-`https://localhost:7251`.
@@ -137,7 +299,7 @@ RequestsManagement.sln
 |---|---|
 | [docs/planning.md](docs/planning.md) | תכנון העבודה: Epics, משימות, תלויות, מאמץ ומיפוי לסעיפי המבדק |
 | [docs/tasks/](docs/tasks/) | לכל משימה: אפיון, תוכנית מימוש ותוכנית בדיקות עם התוצאות בפועל |
-| [docs/database-design.md](docs/database-design.md) | מודל הנתונים והאינדקסים |
+| [docs/database-design.md](docs/database-design.md) | מודל הנתונים, ו[האינדקסים](docs/database-design.md#אינדקסים) עם הסיבה לכל אחד |
 | [docs/performance/](docs/performance/README.md) | Execution Plans לפני ואחרי, Bottleneck ושיפור |
 | [docs/decisions.md](docs/decisions.md) | החלטות טכנולוגיות וחלופות |
 | [docs/RULES.md](docs/RULES.md) | כללי העבודה בפרויקט |
