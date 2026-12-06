@@ -32,14 +32,17 @@
 - **תאריכים ב-UTC** באמצעות `datetime2`.
 - **היסטוריה בטבלה נפרדת**, ללא מחיקה ועדכון של רשומות קיימות (Append-only).
 
-## אינדקסים התחלתיים (יאומתו במדידה בשלב הביצועים)
-| אינדקס | עמודות | תרחיש שהוא תומך בו |
-|---|---|---|
-| PK_Requests | Id | שליפה ועדכון לפי מזהה |
-| IX_Requests_Status_CreatedAt | Status, CreatedAt DESC | סינון לפי סטטוס עם מיון לפי תאריך |
-| IX_Requests_AssignedTo_Status | AssignedTo, Status | רשימת הפניות של מטפל לפי סטטוס |
-| IX_Requests_OrganizationName | OrganizationName | סינון ותחילת חיפוש לפי שם ארגון |
-| IX_Requests_CreatedAt | CreatedAt | סינון וטווחי תאריכים |
-| IX_StatusHistory_RequestId_ChangedAt | RequestId, ChangedAt | צפייה בהיסטוריה של פנייה |
+## אינדקסים
+כל אינדקס נמדד מול התרחיש שלו, עם Execution Plan לפני ואחרי, על 100,000 הפניות. התוצאות המלאות נמצאות ב-[performance/README.md](performance/README.md).
 
-כל אינדקס מוסיף עלות לכתיבה ולכן לא נוספו אינדקסים מעבר לתרחישים המרכזיים. הכרעה סופית נעשית לפי Execution Plan לפני ואחרי (משימה F3).
+| אינדקס | עמודות | תרחיש שהוא תומך בו | logical reads לפני → אחרי |
+|---|---|---|---|
+| PK_Requests | Id | שליפה ועדכון לפי מזהה, ו-Key Lookup מהאינדקסים האחרים | – |
+| IX_Requests_Status_CreatedAt | Status, CreatedAt DESC | ספירת הפניות לפי סטטוס, בכל בקשת רשימה מסוננת | 707 → 38 |
+| IX_Requests_CreatedAt | CreatedAt | מיון ברירת המחדל (מהחדש לישן) וטווח תאריכים | 534 → 287, טווח: 534 → 74 |
+| IX_Requests_OrganizationName | OrganizationName | סינון לפי ארגון, ורשימת שמות הארגונים להצעות בסינון | 3,682 → 669 |
+| IX_Requests_AssignedTo_Status | AssignedTo, Status | סינון לפי מטפל, עם סטטוס או בלעדיו, ורשימת שמות המטפלים | 3,682 → 135 (מטפל וסטטוס) |
+| PK_StatusHistory | Id | מפתח ראשי של טבלה שרק מוסיפים לה רשומות | – |
+| IX_StatusHistory_RequestId_ChangedAt | RequestId, ChangedAt | ההיסטוריה של פנייה, מהחדש לישן | 1,459 → 15 |
+
+כל אינדקס מוסיף עלות לכל כתיבה, ולכן אין אינדקסים מעבר לתרחישים שנמדדו. החיפוש הטקסטואלי (`LIKE '%...%'`) לא נעזר באינדקס רגיל, והוא מטופל בנפרד (משימה F4).
